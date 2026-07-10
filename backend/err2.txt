@@ -1,0 +1,118 @@
+INFO:     Started server process [60920]
+INFO:     Waiting for application startup.
+2026-05-24 22:47:29,200 - app.main - INFO - Starting QA Wiki Manager v1.0.0
+2026-05-24 22:47:29,201 - app.main - INFO - DEBUG: True
+2026-05-24 22:47:29,202 - app.main - INFO - CORS origins: ['http://localhost:3000', 'http://127.0.0.1:3000']
+2026-05-24 22:47:29,203 - app.auth - WARNING - No API keys registered. All endpoints will be public. Set API_KEY env var to enable authentication.
+2026-05-24 22:47:29,210 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:29,211 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("users")
+2026-05-24 22:47:29,213 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,214 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("user_audit_log")
+2026-05-24 22:47:29,215 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,216 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("user_groups")
+2026-05-24 22:47:29,216 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,216 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("user_group_members")
+2026-05-24 22:47:29,217 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,217 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("notifications")
+2026-05-24 22:47:29,217 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,218 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("roles")
+2026-05-24 22:47:29,218 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,218 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("spaces")
+2026-05-24 22:47:29,219 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,220 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("pages")
+2026-05-24 22:47:29,220 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,221 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("page_versions")
+2026-05-24 22:47:29,221 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,223 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("page_comments")
+2026-05-24 22:47:29,224 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,225 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("certifications")
+2026-05-24 22:47:29,225 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,226 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("test_cases")
+2026-05-24 22:47:29,227 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,227 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("evidence")
+2026-05-24 22:47:29,227 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,227 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("templates")
+2026-05-24 22:47:29,227 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,227 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("excel_templates")
+2026-05-24 22:47:29,227 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,227 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("tasks")
+2026-05-24 22:47:29,227 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,232 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("time_entries")
+2026-05-24 22:47:29,232 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,232 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("gti_certifications")
+2026-05-24 22:47:29,232 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,232 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("gti_test_cases")
+2026-05-24 22:47:29,232 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,236 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("gti_defects")
+2026-05-24 22:47:29,236 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,236 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("space_members")
+2026-05-24 22:47:29,236 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,238 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_info("space_activities")
+2026-05-24 22:47:29,238 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,238 - sqlalchemy.engine.Engine - INFO - COMMIT
+2026-05-24 22:47:29,240 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:29,240 - sqlalchemy.engine.Engine - INFO - SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite~_%' ESCAPE '~' ORDER BY name
+2026-05-24 22:47:29,240 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,240 - sqlalchemy.engine.Engine - INFO - ROLLBACK
+2026-05-24 22:47:29,240 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:29,240 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_xinfo("gti_certifications")
+2026-05-24 22:47:29,240 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,240 - sqlalchemy.engine.Engine - INFO - ROLLBACK
+2026-05-24 22:47:29,240 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - COMMIT
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_xinfo("gti_test_cases")
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - ROLLBACK
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - COMMIT
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_xinfo("gti_defects")
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - ROLLBACK
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - COMMIT
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite~_%' ESCAPE '~' ORDER BY name
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - ROLLBACK
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_xinfo("users")
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - ROLLBACK
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - PRAGMA main.table_xinfo("gti_certifications")
+2026-05-24 22:47:29,245 - sqlalchemy.engine.Engine - INFO - [raw sql] ()
+2026-05-24 22:47:29,255 - sqlalchemy.engine.Engine - INFO - ROLLBACK
+2026-05-24 22:47:29,255 - sqlalchemy.engine.Engine - INFO - COMMIT
+2026-05-24 22:47:29,256 - app.main - INFO - Database initialized successfully
+2026-05-24 22:47:29,256 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:29,256 - sqlalchemy.engine.Engine - INFO - SELECT 1
+2026-05-24 22:47:29,256 - sqlalchemy.engine.Engine - INFO - [generated in 0.00127s] ()
+2026-05-24 22:47:29,256 - app.main - INFO - Database connection test: OK
+2026-05-24 22:47:29,256 - sqlalchemy.engine.Engine - INFO - ROLLBACK
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8002 (Press CTRL+C to quit)
+2026-05-24 22:47:33,829 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:33,837 - sqlalchemy.engine.Engine - INFO - SELECT users.id AS users_id, users.username AS users_username, users.email AS users_email, users.password_hash AS users_password_hash, users.nombre AS users_nombre, users.rol AS users_rol, users.role_id AS users_role_id, users.activo AS users_activo, users.super_admin AS users_super_admin, users.last_login AS users_last_login, users.failed_login_attempts AS users_failed_login_attempts, users.locked_until AS users_locked_until, users.created_at AS users_created_at, users.updated_at AS users_updated_at 
+FROM users 
+WHERE users.username = ?
+ LIMIT ? OFFSET ?
+2026-05-24 22:47:33,838 - sqlalchemy.engine.Engine - INFO - [generated in 0.00098s] ('regtest', 1, 0)
+2026-05-24 22:47:33,841 - sqlalchemy.engine.Engine - INFO - SELECT users.id AS users_id, users.username AS users_username, users.email AS users_email, users.password_hash AS users_password_hash, users.nombre AS users_nombre, users.rol AS users_rol, users.role_id AS users_role_id, users.activo AS users_activo, users.super_admin AS users_super_admin, users.last_login AS users_last_login, users.failed_login_attempts AS users_failed_login_attempts, users.locked_until AS users_locked_until, users.created_at AS users_created_at, users.updated_at AS users_updated_at 
+FROM users 
+WHERE users.email = ?
+ LIMIT ? OFFSET ?
+2026-05-24 22:47:33,841 - sqlalchemy.engine.Engine - INFO - [generated in 0.00081s] ('reg@test.com', 1, 0)
+2026-05-24 22:47:33,841 - passlib.handlers.bcrypt - DEBUG - detected 'bcrypt' backend, version '4.0.1'
+2026-05-24 22:47:33,841 - passlib.handlers.bcrypt - DEBUG - 'bcrypt' backend lacks $2$ support, enabling workaround
+2026-05-24 22:47:34,039 - sqlalchemy.engine.Engine - INFO - INSERT INTO users (username, email, password_hash, nombre, rol, role_id, activo, super_admin, last_login, failed_login_attempts, locked_until, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+2026-05-24 22:47:34,039 - sqlalchemy.engine.Engine - INFO - [generated in 0.00453s] ('regtest', 'reg@test.com', '$2b$12$Umpy.Xmd6xehqYX.Gr4WZuKw5fEVNwWU03yOWGjunGC5LVfKHCzvi', 'Reg Test', 'tester_qa', None, 1, 0, None, 0, None, '2026-05-25 03:47:34.039332', '2026-05-25 03:47:34.039332')
+2026-05-24 22:47:34,039 - sqlalchemy.engine.Engine - INFO - COMMIT
+2026-05-24 22:47:34,056 - sqlalchemy.engine.Engine - INFO - BEGIN (implicit)
+2026-05-24 22:47:34,056 - sqlalchemy.engine.Engine - INFO - SELECT users.id, users.username, users.email, users.password_hash, users.nombre, users.rol, users.role_id, users.activo, users.super_admin, users.last_login, users.failed_login_attempts, users.locked_until, users.created_at, users.updated_at 
+FROM users 
+WHERE users.id = ?
+2026-05-24 22:47:34,056 - sqlalchemy.engine.Engine - INFO - [generated in 0.00084s] (3,)
+2026-05-24 22:47:34,056 - sqlalchemy.engine.Engine - INFO - ROLLBACK

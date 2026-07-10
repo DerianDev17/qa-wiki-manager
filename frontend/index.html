@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="description" content="QA Wiki Manager - Sistema de gestión de documentación y certificación de calidad. Wiki tipo Confluence para equipos de QA." />
+    <meta name="keywords" content="QA, testing, calidad, wiki, documentación, certificación, gestión de pruebas" />
+    <meta name="author" content="QA Wiki Manager" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="/" />
+
+    <!-- Preconnect to critical origins -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
+    <link rel="dns-prefetch" href="https://fonts.gstatic.com" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="QA Wiki Manager" />
+    <meta property="og:description" content="Sistema de gestión de documentación y certificación de calidad para equipos de QA." />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:url" content="/" />
+    <meta property="og:image" content="/og-image.png" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="QA Wiki Manager" />
+    <meta name="twitter:description" content="Sistema de gestión de documentación y certificación de calidad para equipos de QA." />
+    <meta name="twitter:image" content="/twitter-image.png" />
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "QA Wiki Manager",
+      "url": "/",
+      "description": "Sistema de gestión de documentación y certificación de calidad para equipos de QA."
+    }
+    </script>
+
+    <meta http-equiv="Content-Security-Policy" content="
+      default-src 'self';
+      script-src 'self' 'unsafe-inline' 'unsafe-eval' https://fonts.googleapis.com;
+      style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com;
+      font-src 'self' https://fonts.gstatic.com data:;
+      img-src 'self' data: blob:;
+      connect-src 'self' /api;
+      frame-ancestors 'none';
+      form-action 'self';
+      base-uri 'self';
+    ">
+    <meta http-equiv="X-Content-Type-Options" content="nosniff">
+    <meta http-equiv="X-Frame-Options" content="DENY">
+    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
+    <meta name="format-detection" content="telephone=no">
+
+    <title>QA Wiki Manager - Gestión de Documentación QA</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+    <noscript>
+      <div style="padding: 2rem; text-align: center; font-family: sans-serif;">
+        <h2>JavaScript es requerido</h2>
+        <p>QA Wiki Manager necesita JavaScript para funcionar. Por favor, habilítalo en tu navegador.</p>
+      </div>
+    </noscript>
+  </body>
+</html>
