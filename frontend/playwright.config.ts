@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { E2E_BACKEND_URL, E2E_FRONTEND_URL, E2E_SECRET_KEY } from './tests/e2e/config';
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -8,7 +9,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: 'html',
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL: E2E_FRONTEND_URL,
     trace: 'on-first-retry',
   },
 
@@ -21,15 +22,22 @@ export default defineConfig({
 
   webServer: [
     {
-      command: 'cd ../backend && python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload',
-      url: 'http://localhost:8000',
-      reuseExistingServer: !process.env.CI,
+      command: 'cd ../backend && python -m uvicorn app.main:app --host 127.0.0.1 --port 8010',
+      url: E2E_BACKEND_URL,
+      env: {
+        DEBUG: 'true',
+        SECRET_KEY: E2E_SECRET_KEY,
+      },
+      reuseExistingServer: false,
       timeout: 120 * 1000,
     },
     {
-      command: 'npm run dev',
-      url: 'http://localhost:3000',
-      reuseExistingServer: !process.env.CI,
+      command: 'npm run dev -- --host 127.0.0.1 --port 3010',
+      url: E2E_FRONTEND_URL,
+      env: {
+        VITE_API_PROXY_TARGET: E2E_BACKEND_URL,
+      },
+      reuseExistingServer: false,
       timeout: 120 * 1000,
     },
   ],

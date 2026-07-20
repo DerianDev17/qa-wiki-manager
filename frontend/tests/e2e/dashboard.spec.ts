@@ -1,28 +1,37 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test.describe('Dashboard', () => {
   test('should load dashboard page', async ({ page }) => {
-    await page.goto('/');
+    const response = await page.goto('/dashboard');
     
-    await expect(page.locator('text=Dashboard')).toBeVisible();
-    await expect(page.locator('text=Vista general de tu wiki')).toBeVisible();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+    await expect(page.getByText('Vista general del wiki y proceso GTI-CPP-PRO')).toBeVisible();
+    expect(response?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(response?.headers()['content-security-policy']).not.toContain("'unsafe-eval'");
   });
 
   test('should show stats cards', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/dashboard');
     
-    await expect(page.locator('text=Espacios')).toBeVisible();
-    await expect(page.locator('text=Páginas')).toBeVisible();
-    await expect(page.locator('text=Casos Aprobados')).toBeVisible();
-    await expect(page.locator('text=Casos Pendientes')).toBeVisible();
+    await expect(page.getByText('Espacios', { exact: true })).toBeVisible();
+    await expect(page.getByText('Páginas', { exact: true })).toBeVisible();
+    await expect(page.getByText('Casos Aprobados', { exact: true })).toBeVisible();
+    await expect(page.getByText('Casos Pendientes', { exact: true })).toBeVisible();
   });
 
-  test('should show sidebar navigation', async ({ page }) => {
-    await page.goto('/');
-    
-    await expect(page.locator('text=QA Wiki')).toBeVisible();
-    await expect(page.locator('text=Dashboard')).toBeVisible();
-    await expect(page.locator('text=Espacios')).toBeVisible();
-    await expect(page.locator('text=Certificaciones')).toBeVisible();
+  test('should provide mobile sidebar navigation without horizontal overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/dashboard');
+
+    const mobileMenu = page.getByRole('button', { name: 'Abrir navegación' });
+    await expect(mobileMenu).toBeVisible();
+    await mobileMenu.click();
+
+    await expect(page.getByRole('link', { name: 'QA Wiki' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Para ti' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Recientes' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Etiquetas' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 });

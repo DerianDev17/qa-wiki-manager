@@ -93,6 +93,7 @@ QA_Wiki_Manager/
 │   │       ├── pdf_service.py        # LibreOffice conversion
 │   │       ├── excel_generator.py    # FOR-2 Excel generation
 │   │       └── excel_importer.py     # Smart Excel import with column mapping
+│   ├── assets/                       # Plantillas DOCX y Excel incluidas
 │   ├── tests/                        # Pytest unit tests
 │   ├── requirements.txt
 │   ├── migrate_db.py
@@ -241,7 +242,6 @@ QA_Wiki_Manager/
 │   ├── tailwind.config.js
 │   └── tsconfig.json
 │
-├── assets/                           # Plantillas DOCX
 ├── data/                             # SQLite database
 ├── output/                           # DOCX/PDF generados
 └── README.md
@@ -322,9 +322,17 @@ cd frontend
 npx tsc --noEmit
 ```
 
-## Plantillas DOCX
+## Plantillas incluidas
 
-Coloca tu plantilla `plantilla.docx` en `backend/assets/`.
+El repositorio incluye la plantilla DOCX principal en `backend/assets/plantilla.docx`,
+las 10 plantillas de casos en `backend/assets/excel_templates/` y los formularios
+oficiales en `backend/assets/official_templates/`.
+
+En Windows puedes instalar LibreOffice con:
+
+```powershell
+winget install --id TheDocumentFoundation.LibreOffice --exact
+```
 
 Tokens disponibles:
 - `{{PROYECTO}}` - Nombre del proyecto

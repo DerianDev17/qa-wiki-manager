@@ -61,8 +61,8 @@ function ManageSpacesList() {
   };
 
   return (
-    <div className="p-8 max-w-5xl mx-auto overflow-y-auto">
-      <div className="flex items-center gap-4 mb-6">
+    <div className="mx-auto max-w-5xl overflow-y-auto p-4 sm:p-8">
+      <div className="mb-6 flex items-start gap-3 sm:items-center sm:gap-4">
         <Link to="/" className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg">
           <ArrowLeft className="w-5 h-5 text-gray-500" />
         </Link>
@@ -73,7 +73,7 @@ function ManageSpacesList() {
       </div>
 
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl">
-        <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-800">
+        <div className="flex flex-col gap-3 border-b border-gray-200 p-4 dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <button onClick={toggleAll} className="p-1 hover:bg-gray-100 dark:hover:bg-gray-800 rounded">
               {spaces && selected.size === spaces.length ? (
@@ -90,7 +90,7 @@ function ManageSpacesList() {
             <button
               onClick={() => setShowConfirm(true)}
               disabled={bulkDeleteMutation.isPending}
-              className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 text-sm"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700 disabled:opacity-50 sm:w-auto"
             >
               {bulkDeleteMutation.isPending ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

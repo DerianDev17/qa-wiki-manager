@@ -107,7 +107,7 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [token, setToken] = useState<string | null>(loadToken);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(() => Boolean(loadToken()));
 
   useEffect(() => {
     if (token) {
@@ -130,11 +130,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             clearAuth();
             setToken(null);
             setUser(null);
-          });
+          })
+          .finally(() => setIsLoading(false));
       } else {
         clearAuth();
         setToken(null);
+        setIsLoading(false);
       }
+    } else {
+      setIsLoading(false);
     }
   }, []);
 

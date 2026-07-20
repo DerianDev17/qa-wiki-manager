@@ -139,10 +139,12 @@ export function Sidebar() {
   const handleSelectSpace = (space: any) => {
     setCurrentSpace(space);
     navigate(`/spaces/${space.id}`);
+    if (window.matchMedia("(max-width: 1023px)").matches) setSidebarOpen(false);
   };
 
   const handleSelectPage = (page: any) => {
     navigate(`/pages/${page.id}/edit`);
+    if (window.matchMedia("(max-width: 1023px)").matches) setSidebarOpen(false);
   };
 
   const isActive = (path: string) => location.pathname === path;
@@ -150,22 +152,33 @@ export function Sidebar() {
   const context = useMemo(() => getSidebarContext(location.pathname), [location.pathname]);
   const config = useMemo(() => buildContextConfig(context, spaces, location.pathname, favoriteSpaces), [context, spaces, location.pathname, favoriteSpaces]);
 
-  const handleNavigate = () => {};
-
-  if (!sidebarOpen) {
-    return (
-      <button
-        onClick={() => setSidebarOpen(true)}
-        className="fixed left-2 top-2 z-50 p-2 bg-white dark:bg-gray-900 rounded-lg shadow-md"
-        aria-label="Expandir barra lateral"
-      >
-        <Menu className="w-5 h-5" aria-hidden="true" />
-      </button>
-    );
-  }
+  const handleNavigate = () => {
+    if (window.matchMedia("(max-width: 1023px)").matches) setSidebarOpen(false);
+  };
 
   return (
-    <aside className="w-60 bg-card border-r border-border flex flex-col shrink-0 relative">
+    <>
+      {!sidebarOpen && (
+        <button
+          onClick={() => setSidebarOpen(true)}
+          className="fixed left-2 top-2 z-50 hidden h-8 w-8 items-center justify-center rounded-lg bg-white text-muted-foreground shadow-md transition-colors hover:bg-muted hover:text-foreground dark:bg-gray-900 lg:flex"
+          aria-label="Expandir barra lateral"
+        >
+          <Menu className="w-5 h-5" aria-hidden="true" />
+        </button>
+      )}
+
+      {sidebarOpen && (
+        <button
+          type="button"
+          className="fixed inset-0 z-30 bg-slate-950/45 backdrop-blur-[1px] lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-label="Cerrar navegación"
+        />
+      )}
+
+      {sidebarOpen && (
+        <aside className="fixed inset-y-0 left-0 z-40 flex w-[min(18rem,calc(100vw-3rem))] shrink-0 flex-col border-r border-border bg-card shadow-2xl shadow-slate-950/20 lg:static lg:z-auto lg:w-60 lg:shadow-none">
       {/* subtle glow on the right edge */}
       <div className="absolute right-0 top-0 bottom-0 w-px bg-gradient-to-b from-primary/30 via-primary/10 to-transparent pointer-events-none" />
 
@@ -187,7 +200,7 @@ export function Sidebar() {
           <button
             onClick={() => setSidebarOpen(false)}
             className="ml-auto w-8 h-8 rounded flex items-center justify-center text-muted-foreground hover:bg-muted transition-colors"
-            aria-label="Contraer barra lateral"
+            aria-label="Cerrar navegación"
           >
             <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -279,6 +292,8 @@ export function Sidebar() {
           </p>
         </div>
       )}
-    </aside>
+        </aside>
+      )}
+    </>
   );
 }

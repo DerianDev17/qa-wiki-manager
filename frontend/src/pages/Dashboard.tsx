@@ -61,9 +61,9 @@ export function Dashboard() {
   const defectosClasif = Object.entries(kpi.defectosPorClasificacion);
 
   return (
-    <div className="p-8 max-w-7xl mx-auto">
+    <div className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
       {/* Header */}
-      <div className="mb-8 animate-fade-in-up">
+      <div className="mb-6 animate-fade-in-up sm:mb-8">
         <div className="flex items-center gap-3 mb-1">
           <div className="w-1 h-6 bg-primary rounded-full" />
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Dashboard</h1>
@@ -76,7 +76,7 @@ export function Dashboard() {
         <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
           <LayoutDashboard className="w-4 h-4 text-primary" /> Wiki
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
           <div className="animate-fade-in-up stagger-2"><StatCard icon={<Folder className="w-6 h-6" />} title="Espacios" value={stats?.total_spaces || 0} color="blue" /></div>
           <div className="animate-fade-in-up stagger-3"><StatCard icon={<FileText className="w-6 h-6" />} title="Páginas" value={stats?.total_pages || 0} color="purple" /></div>
           <div className="animate-fade-in-up stagger-4"><StatCard icon={<CheckCircle2 className="w-6 h-6" />} title="Casos Aprobados" value={stats?.approved_cases || 0} color="green" subtitle={`${stats?.approval_rate || 0}% de aprobación`} /></div>

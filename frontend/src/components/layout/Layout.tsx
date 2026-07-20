@@ -26,7 +26,7 @@ interface LayoutProps {
 
 export function Layout({ children }: LayoutProps) {
   const location = useLocation();
-  const { spaces, pages } = useAppStore();
+  const { spaces, pages, setSidebarOpen } = useAppStore();
   const certifications = useGtiStore((s) => s.certifications);
   const loadFromApi = useGtiStore((s) => s.loadFromApi);
   const { recordVisit } = useVisitedItems();
@@ -41,6 +41,15 @@ export function Layout({ children }: LayoutProps) {
       loadFromApi();
     }
   }, [loadFromApi]);
+
+  useEffect(() => {
+    const desktopViewport = window.matchMedia("(min-width: 1024px)");
+    const syncSidebar = () => setSidebarOpen(desktopViewport.matches);
+
+    syncSidebar();
+    desktopViewport.addEventListener("change", syncSidebar);
+    return () => desktopViewport.removeEventListener("change", syncSidebar);
+  }, [setSidebarOpen]);
 
   useEffect(() => {
     const path = location.pathname;
@@ -96,12 +105,12 @@ export function Layout({ children }: LayoutProps) {
   }, [location.pathname, spaces, certifications, pageMap, recordVisit]);
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen min-h-screen overflow-hidden bg-background supports-[height:100dvh]:h-dvh">
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0 relative">
         <div className="absolute inset-0 pointer-events-none bg-grid opacity-30" />
         <TopBar />
-        <main className="flex-1 overflow-y-auto relative">
+        <main className="relative min-w-0 flex-1 overflow-y-auto">
           <div className="animate-fade-in">
             {children || <Outlet />}
           </div>

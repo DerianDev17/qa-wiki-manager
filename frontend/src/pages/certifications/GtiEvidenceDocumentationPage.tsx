@@ -18,7 +18,7 @@ import type {
   GtiDocumentationPreview,
 } from "@/types";
 
-const DEFAULT_TEMPLATE_PATH = "C:\\Users\\dnazareno\\Documents\\AutomatizacionQA_Web\\AppQA V5\\app\\assets\\templates\\plantilla.docx";
+const DEFAULT_TEMPLATE_PATH = "";
 
 function percent(value: number, total: number) {
   if (total === 0) return 0;
@@ -214,7 +214,7 @@ export function GtiEvidenceDocumentationPage() {
                   <FolderOpen className="h-4 w-4" />
                   Carpeta de salida (evidencias y DOCX)
                 </span>
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <input
                     value={outputDir}
                     onChange={(event) => setOutputDir(event.target.value)}
@@ -224,7 +224,7 @@ export function GtiEvidenceDocumentationPage() {
                   <button
                     type="button"
                     onClick={handleBrowseFolder}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800 shrink-0"
+                    className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800 sm:w-auto"
                   >
                     <FolderOpen className="h-4 w-4" />
                     Seleccionar
@@ -239,8 +239,12 @@ export function GtiEvidenceDocumentationPage() {
                 <input
                   value={templatePath}
                   onChange={(event) => setTemplatePath(event.target.value)}
+                  placeholder="Vacío: usa la plantilla incluida en el proyecto"
                   className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-gray-700 dark:bg-gray-950 dark:text-white"
                 />
+                <span className="mt-1 block text-xs text-gray-500 dark:text-gray-400">
+                  Deja este campo vacío para usar backend/assets/plantilla.docx.
+                </span>
               </label>
             </div>
 
@@ -254,7 +258,7 @@ export function GtiEvidenceDocumentationPage() {
                 />
                 Generar tambien casos sin evidencia encontrada
               </label>
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
                 <button
                   onClick={runPreview}
                   disabled={!selectedCert || previewing}

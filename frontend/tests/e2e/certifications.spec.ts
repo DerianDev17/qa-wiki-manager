@@ -1,35 +1,43 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test.describe('Certifications', () => {
   test('should navigate to certifications list', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/dashboard');
+
+    await page.getByRole('button', { name: 'Cambiar sitios o aplicaciones' }).click();
+    await page.getByRole('button', { name: /Certificaciones GTI/ }).click();
     
-    await page.locator('text=Ver todas').first().click();
-    
-    await expect(page).toHaveURL(/\/certifications/);
+    await expect(page).toHaveURL(/\/certifications$/);
+    await expect(page.getByRole('heading', { name: 'Certificaciones QA' })).toBeVisible();
   });
 
   test('should show certifications page', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/certifications');
     
-    await expect(page.locator('text=Certificaciones')).toBeVisible();
-    await expect(page.locator('button:text("Nueva certificación")')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Certificaciones QA' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Nueva certificación' })).toBeVisible();
+    await expect(page.getByPlaceholder('Buscar por nombre o código...')).toBeVisible();
+    await expect(page.getByRole('combobox')).toHaveValue('');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 
   test('should navigate to create certification', async ({ page }) => {
     await page.goto('/certifications');
     
-    await page.locator('button:text("Nueva certificación")').click();
+    await page.getByRole('button', { name: 'Nueva certificación' }).click();
     
-    await expect(page.locator('text=Nueva certificación')).toBeVisible();
+    await expect(page).toHaveURL(/\/certifications\/new$/);
+    await expect(page.getByRole('heading', { name: 'Nueva Certificación' })).toBeVisible();
+    await expect(page.getByPlaceholder('Ej: REQ-2024-001')).toBeVisible();
   });
 
-  test('should show generator page', async ({ page }) => {
-    await page.goto('/generator');
+  test('should show official formats page', async ({ page }) => {
+    await page.goto('/formats');
     
-    await expect(page.locator('text=Generador de Documentos')).toBeVisible();
-    await expect(page.locator('text=Configuración del lote')).toBeVisible();
-    await expect(page.locator('label:text("Prefijo")')).toBeVisible();
-    await expect(page.locator('label:text("Cantidad")')).toBeVisible();
+    await expect(page).toHaveURL(/\/formats$/);
+    await expect(page.getByRole('heading', { name: 'Formatos oficiales' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /FOR-1/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /FOR-2/ })).toBeVisible();
   });
 });

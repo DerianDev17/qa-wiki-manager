@@ -97,6 +97,19 @@ class TestSecurity:
         assert "debug" in data
         assert data["debug"] == settings.DEBUG
 
+    def test_responses_include_security_headers(self):
+        response = client.get("/")
+
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["x-frame-options"] == "DENY"
+        assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+        assert response.headers["permissions-policy"] == "camera=(), microphone=(), geolocation=()"
+
+        csp = response.headers["content-security-policy"]
+        assert "frame-ancestors 'none'" in csp
+        assert "object-src 'none'" in csp
+        assert "'unsafe-eval'" not in csp
+
 
 class TestPathTraversalDefense:
     """Test that path traversal attacks are blocked."""

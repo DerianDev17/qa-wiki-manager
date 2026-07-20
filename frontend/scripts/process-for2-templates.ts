@@ -2,8 +2,10 @@ import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { buildInitialPreview, importValidatedCases, isRealTestCaseId, parseWorkbookArrayBuffer } from "../src/utils/for2Importer";
 
-const DEFAULT_TEMPLATES_DIR =
-  "C:\\Users\\dnazareno\\Documents\\AutomatizacionQA_Web\\AppQA Nueva\\plantillas de Guiones de prueba";
+const DEFAULT_TEMPLATES_DIR = path.resolve(
+  process.cwd(),
+  "../backend/assets/excel_templates",
+);
 
 async function findExcelFiles(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
