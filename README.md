@@ -31,6 +31,22 @@ Aplicación web tipo Confluence para gestión de documentación wiki y certifica
 - ✅ **PDF Multiplataforma**: Conversión usando LibreOffice (sin Word)
 - ✅ **Export FOR-2**: Generación de Excel formato certificación
 
+## Almacenamiento de documentos generados
+
+Los DOCX, PDF, Excel, evidencias y paquetes ZIP se guardan fuera del repositorio para que los archivos de ejecución no se mezclen con el código fuente.
+
+- Windows: `%LOCALAPPDATA%\QA Wiki Manager\documents`
+- Linux: `$XDG_DATA_HOME/QA Wiki Manager/documents` o `~/.local/share/QA Wiki Manager/documents`
+- macOS: `~/Library/Application Support/QA Wiki Manager/documents`
+
+En servidores y contenedores se recomienda definir `OUTPUT_DIR` con la ruta de un volumen persistente. Por ejemplo:
+
+```env
+OUTPUT_DIR=/var/lib/qa-wiki-manager/documents
+```
+
+La aplicación crea el directorio al iniciar. La ruta configurada debe persistirse y respaldarse de forma independiente al checkout del repositorio.
+
 ## Stack Tecnológico
 
 ### Backend
@@ -243,7 +259,6 @@ QA_Wiki_Manager/
 │   └── tsconfig.json
 │
 ├── data/                             # SQLite database
-├── output/                           # DOCX/PDF generados
 └── README.md
 ```
 

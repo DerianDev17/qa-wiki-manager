@@ -1,6 +1,8 @@
 import uuid
 import logging
 import json
+import os
+import sys
 from pathlib import Path
 from pydantic import Field, field_validator, PrivateAttr
 from pydantic_settings import BaseSettings, SettingsConfigDict, NoDecode
@@ -9,6 +11,25 @@ from typing import Optional, List, Annotated
 logger = logging.getLogger(__name__)
 
 DEFAULT_CORS_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+
+def _default_output_dir() -> Path:
+    """Return a persistent document directory outside the source tree."""
+    if os.name == "nt":
+        app_data = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+        if app_data:
+            return Path(app_data) / "QA Wiki Manager" / "documents"
+        program_data = os.environ.get("PROGRAMDATA", r"C:\ProgramData")
+        return Path(program_data) / "QA Wiki Manager" / "documents"
+
+    xdg_data_home = os.environ.get("XDG_DATA_HOME")
+    if xdg_data_home:
+        return Path(xdg_data_home) / "QA Wiki Manager" / "documents"
+
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "QA Wiki Manager" / "documents"
+
+    return Path.home() / ".local" / "share" / "QA Wiki Manager" / "documents"
 
 
 def _validate_secret_key() -> None:
@@ -33,7 +54,7 @@ class Settings(BaseSettings):
     DATA_DIR: Path = BASE_DIR / "data"
     UPLOADS_DIR: Path = BASE_DIR / "uploads"
     ASSETS_DIR: Path = BASE_DIR / "assets"
-    OUTPUT_DIR: Path = BASE_DIR / "output"
+    OUTPUT_DIR: Path = Field(default_factory=_default_output_dir)
 
     DATABASE_URL: str = f"sqlite:///{DATA_DIR}/qa_wiki.db"
 
