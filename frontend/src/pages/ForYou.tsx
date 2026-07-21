@@ -9,7 +9,6 @@ import {
   Clock3,
   FileText,
   Folder,
-  Plus,
   SearchCheck,
   ShieldCheck,
   Sparkles,
@@ -21,18 +20,11 @@ import { useAuth } from "@/context/AuthContext";
 import { useGtiStore } from "@/store/gtiStore";
 import { useVisitedItems, type VisitedItem } from "@/hooks/useVisitedItems";
 import { useAssignments } from "@/hooks/useAssignments";
-import { buildCertificationPortfolio } from "@/utils/certificationAnalytics";
-import { buildDashboardInsights } from "@/utils/dashboardInsights";
 import { STATUS_COLORS, STATUS_LABELS } from "@/pages/certifications/constants";
 import { cn } from "@/utils/cn";
 import type { GtiCertification } from "@/types";
 
 type FeedMode = "work" | "visits";
-
-interface AssistantAnswer {
-  body: string;
-  highlights: { label: string; value: string; tone: string }[];
-}
 
 function firstName(name?: string) {
   return name?.trim().split(/\s+/)[0] || "equipo QA";
@@ -54,23 +46,6 @@ function VisitedIcon({ item }: { item: VisitedItem }) {
   if (item.type === "space") return <Folder className="h-4 w-4" />;
   if (item.type === "certification") return <ShieldCheck className="h-4 w-4" />;
   return <FileText className="h-4 w-4" />;
-}
-
-function buildAnswer(question: string, activeCount: number, attentionCount: number, execution: number, openDefects: number, documentation: number): AssistantAnswer {
-  const normalized = question.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  let body = `Tienes ${activeCount} certificaciones activas. ${attentionCount > 0 ? `${attentionCount} requieren atención prioritaria.` : "No se detectan alertas prioritarias."}`;
-  if (normalized.includes("defecto") || normalized.includes("bug")) body = openDefects > 0 ? `Hay ${openDefects} defectos abiertos en el portafolio. Conviene revisar primero los de severidad alta y las certificaciones bloqueadas.` : "No hay defectos abiertos registrados en este momento.";
-  if (normalized.includes("document")) body = `La documentación obligatoria está al ${documentation}% en promedio. Prioriza los proyectos por debajo del objetivo antes de solicitar el cierre.`;
-  if (normalized.includes("ejec") || normalized.includes("casos")) body = `La ejecución global está al ${execution}%. Revisa los casos fallidos y los proyectos próximos a vencer para proteger el plan.`;
-  if (normalized.includes("atencion") || normalized.includes("prioridad") || normalized.includes("hoy")) body = attentionCount > 0 ? `Empieza por las ${attentionCount} certificaciones con alertas. Después revisa defectos abiertos y documentación pendiente.` : "El portafolio no tiene alertas críticas; puedes concentrarte en completar ejecución y documentación.";
-  return {
-    body,
-    highlights: [
-      { label: "Activas", value: String(activeCount), tone: "text-blue-700 bg-blue-50 dark:bg-blue-950/40 dark:text-blue-300" },
-      { label: "Con alertas", value: String(attentionCount), tone: "text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300" },
-      { label: "Ejecución", value: `${execution}%`, tone: "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300" },
-    ],
-  };
 }
 
 function CertificationActivity({ certification, onOpen }: { certification: GtiCertification; onOpen: () => void }) {
@@ -97,24 +72,20 @@ export function ForYouPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const certifications = useGtiStore((state) => state.certifications);
-  const testCases = useGtiStore((state) => state.testCases);
-  const defects = useGtiStore((state) => state.defects);
   const { visitedItems } = useVisitedItems();
   const { assignments } = useAssignments();
   const [feedMode, setFeedMode] = useState<FeedMode>("work");
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState<AssistantAnswer | null>(null);
 
-  const portfolio = useMemo(() => buildCertificationPortfolio(certifications, testCases, defects), [certifications, testCases, defects]);
-  const insights = useMemo(() => buildDashboardInsights(portfolio.rows, certifications), [portfolio.rows, certifications]);
   const recentCertifications = useMemo(() => [...certifications].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()).slice(0, 8), [certifications]);
   const frequentVisits = visitedItems.slice(0, 4);
   const myAssignments = assignments.filter((assignment) => assignment.assignedTo === "Yo" || assignment.assignedTo === "Automático").slice(0, 4);
 
   const submitQuestion = (event: FormEvent) => {
     event.preventDefault();
-    if (!question.trim()) return;
-    setAnswer(buildAnswer(question, portfolio.summary.activeCertifications, insights.attentionRows.length, portfolio.summary.executionPercent, portfolio.summary.openDefects, insights.averageDocumentationPercent));
+    const trimmedQuestion = question.trim();
+    if (!trimmedQuestion) return;
+    navigate(`/chat?question=${encodeURIComponent(trimmedQuestion)}`);
   };
 
   return (
@@ -131,19 +102,12 @@ export function ForYouPage() {
               <textarea value={question} onChange={(event) => setQuestion(event.target.value)} rows={2} placeholder="Pregunta lo que quieras sobre el trabajo" className="w-full resize-none bg-transparent text-base text-slate-950 outline-none placeholder:text-slate-400 dark:text-white" />
             </label>
             <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-3 py-2.5 dark:border-slate-800 sm:px-4">
-              <button type="button" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Agregar contexto"><Plus className="h-4 w-4" /></button>
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"><ShieldCheck className="h-3.5 w-3.5" /> Certificaciones</span>
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"><Bug className="h-3.5 w-3.5" /> Defectos</span>
-              <span className="ml-auto inline-flex items-center gap-1.5 text-xs font-medium text-slate-500"><Bot className="h-4 w-4" /> Automático</span>
+              <span className="ml-auto inline-flex items-center gap-1.5 text-xs font-medium text-slate-500"><Bot className="h-4 w-4" /> Abrir Chat QA</span>
               <button type="submit" disabled={!question.trim()} className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 dark:disabled:bg-slate-800" aria-label="Enviar pregunta"><ArrowUp className="h-4 w-4" /></button>
             </div>
           </form>
-
-          {answer && (
-            <section aria-live="polite" className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 text-left dark:border-blue-900/50 dark:bg-blue-950/20 sm:p-5">
-              <div className="flex items-start gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white"><Bot className="h-4 w-4" /></span><div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-slate-950 dark:text-white">Resumen de QA</h2><p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-300">{answer.body}</p><div className="mt-3 flex flex-wrap gap-2">{answer.highlights.map((item) => <span key={item.label} className={cn("rounded-lg px-2.5 py-1.5 text-xs font-semibold", item.tone)}>{item.value} {item.label.toLowerCase()}</span>)}</div></div></div>
-            </section>
-          )}
         </section>
 
         <section className="mt-10">

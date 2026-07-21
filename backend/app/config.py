@@ -11,6 +11,7 @@ from typing import Optional, List, Annotated
 logger = logging.getLogger(__name__)
 
 DEFAULT_CORS_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"]
+BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 def _default_output_dir() -> Path:
@@ -44,7 +45,10 @@ def _validate_secret_key() -> None:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", case_sensitive=True)
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env",
+        case_sensitive=True,
+    )
 
     APP_NAME: str = "QA Wiki Manager"
     APP_VERSION: str = "1.0.0"

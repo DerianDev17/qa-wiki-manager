@@ -102,6 +102,7 @@ class GtiCertificationBase(BaseModel):
     administrador_qa: str = ""
     tester_qa: str = ""
     tester_qa_id: Optional[int] = None
+    tester_qa_ids: List[int] = []
     estado: CERT_STATES = "nueva_solicitud"
     prioridad: CERT_PRIORIDADES = "media"
     fecha_solicitud: str = ""
@@ -146,6 +147,8 @@ class GtiCertificationUpdate(BaseModel):
     responsable_funcional: Optional[str] = None
     administrador_qa: Optional[str] = None
     tester_qa: Optional[str] = None
+    tester_qa_id: Optional[int] = None
+    tester_qa_ids: Optional[List[int]] = None
     estado: Optional[CERT_STATES] = None
     prioridad: Optional[CERT_PRIORIDADES] = None
     fecha_solicitud: Optional[str] = None

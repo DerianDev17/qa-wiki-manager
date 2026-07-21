@@ -5,11 +5,13 @@ import { Layout } from "@/components/layout/Layout";
 import { ToastProvider } from "@/components/ui/Toast";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { RealtimeProvider } from "@/context/RealtimeContext";
 
 const HomePage = lazy(() => import("@/pages/Home").then(m => ({ default: m.HomePage })));
 const Dashboard = lazy(() => import("@/pages/Dashboard").then(m => ({ default: m.Dashboard })));
 
 const ForYouPage = lazy(() => import("@/pages/ForYou").then(m => ({ default: m.ForYouPage })));
+const ChatPage = lazy(() => import("@/pages/Chat").then(m => ({ default: m.ChatPage })));
 const RecentPage = lazy(() => import("@/pages/Recent").then(m => ({ default: m.RecentPage })));
 const FavoritesPage = lazy(() => import("@/pages/Favorites").then(m => ({ default: m.FavoritesPage })));
 const NotificationsPage = lazy(() => import("@/pages/Notifications").then(m => ({ default: m.NotificationsPage })));
@@ -125,6 +127,7 @@ const router = createBrowserRouter([
       { path: "recent", element: <LazyPage><RecentPage /></LazyPage> },
       { path: "dashboard", element: <LazyPage><Dashboard /></LazyPage> },
       { path: "for-you", element: <LazyPage><ForYouPage /></LazyPage> },
+      { path: "chat", element: <LazyPage><ChatPage /></LazyPage> },
       { path: "favorites", element: <LazyPage><FavoritesPage /></LazyPage> },
       { path: "notifications", element: <LazyPage><NotificationsPage /></LazyPage> },
       { path: "status-updates", element: <LazyPage><StatusUpdatesPage /></LazyPage> },
@@ -172,7 +175,9 @@ function AppContent() {
       <ToastProvider>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
-            <RouterProvider router={router} />
+            <RealtimeProvider>
+              <RouterProvider router={router} />
+            </RealtimeProvider>
           </AuthProvider>
         </QueryClientProvider>
       </ToastProvider>

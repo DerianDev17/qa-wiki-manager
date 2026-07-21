@@ -18,6 +18,7 @@ import {
   Bell,
   Tag,
   User,
+  MessageSquare,
 } from "lucide-react";
 import type { Space } from "@/types";
 
@@ -45,6 +46,7 @@ export function getSidebarContext(pathname: string): string {
   if (pathname.startsWith("/home")) return "home";
   if (pathname.startsWith("/recent")) return "home";
   if (pathname.startsWith("/for-you")) return "home"; // Changed to "home" to show Jira-like sidebar
+  if (pathname.startsWith("/chat")) return "chat";
   if (pathname.startsWith("/dashboard")) return "home"; // Added to treat dashboard as home context
   if (pathname.startsWith("/favorites")) return "home";
   if (pathname.startsWith("/notifications")) return "home";
@@ -85,6 +87,20 @@ export function buildContextConfig(
       })
     : spaces;
   switch (context) {
+    case "chat":
+      return {
+        title: "Chat QA",
+        icon: <MessageSquare className="w-4 h-4" />,
+        items: contextItems([
+          {
+            id: "chat-conversation",
+            label: "Conversación",
+            icon: <MessageSquare className="w-4 h-4" />,
+            route: "/chat",
+          },
+        ]),
+      };
+
      case "home":
        return {
           title: "Inicio",

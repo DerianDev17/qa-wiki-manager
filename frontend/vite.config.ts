@@ -48,6 +48,7 @@ export default defineConfig({
     },
   },
   server: {
+    host: '0.0.0.0',
     port: 3000,
     headers: {
       ...baseSecurityHeaders,
@@ -57,10 +58,12 @@ export default defineConfig({
       '/api': {
         target: apiProxyTarget,
         changeOrigin: true,
+        ws: true,
       },
     },
   },
   preview: {
+    host: '0.0.0.0',
     port: 3000,
     headers: {
       ...baseSecurityHeaders,

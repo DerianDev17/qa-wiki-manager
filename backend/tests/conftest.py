@@ -11,6 +11,9 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+# Tests intentionally use the local authentication bypass; deployed settings stay secure.
+os.environ["DEBUG"] = "true"
+
 from app.database import Base, get_db
 from app.main import app
 

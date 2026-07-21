@@ -81,7 +81,8 @@ class GtiDocumentationRequest(BaseModel):
 
 
 class GtiAssignTesterRequest(BaseModel):
-    tester_user_id: int
+    tester_user_id: Optional[int] = None
+    tester_user_ids: List[int] = []
 
 
 class GtiAssignableTesterResponse(BaseModel):
@@ -109,6 +110,50 @@ def _completion_percent(completed: int, total: int, empty_value: int) -> int:
 
 def _can_manage_certification_closure(user: User) -> bool:
     return bool(user.super_admin or user.rol == "administrador_qa")
+
+
+def _can_view_all_certifications(user: User) -> bool:
+    return bool(
+        user.super_admin
+        or user.rol in {"administrador_qa", "administrador_app"}
+    )
+
+
+def _assigned_tester_id_list(cert: GtiCertification) -> List[int]:
+    assigned_ids: List[int] = []
+    for tester_id in cert.tester_qa_ids or []:
+        try:
+            parsed_id = int(tester_id)
+        except (TypeError, ValueError):
+            continue
+        if parsed_id not in assigned_ids:
+            assigned_ids.append(parsed_id)
+    if cert.tester_qa_id is not None and cert.tester_qa_id not in assigned_ids:
+        assigned_ids.insert(0, cert.tester_qa_id)
+    return assigned_ids
+
+
+def _assigned_tester_ids(cert: GtiCertification) -> set[int]:
+    return set(_assigned_tester_id_list(cert))
+
+
+def _can_access_certification(cert: GtiCertification, user: User) -> bool:
+    return _can_view_all_certifications(user) or user.id in _assigned_tester_ids(cert)
+
+
+def _require_certification_access(cert: GtiCertification, user: User) -> None:
+    if not _can_access_certification(cert, user):
+        raise HTTPException(status_code=404, detail="GTI Certification not found")
+
+
+def _accessible_certification_ids(db: Session, user: User) -> Optional[set[int]]:
+    if _can_view_all_certifications(user):
+        return None
+    return {
+        cert.id
+        for cert in db.query(GtiCertification).all()
+        if _can_access_certification(cert, user)
+    }
 
 
 def _require_certification_closure_manager(user: User) -> None:
@@ -147,18 +192,64 @@ def _validate_assignable_tester(tester: User, current_user: User) -> None:
 def _assignment_history_entry(
     cert_status: str,
     next_status: str,
-    tester: User,
+    testers: List[User],
     current_user: User,
 ) -> dict:
     now = datetime.now(timezone.utc)
+    tester_labels = ", ".join(
+        f"{tester.nombre} (@{tester.username})" for tester in testers
+    )
+    reason = (
+        f"Tester QA asignado: {tester_labels}"
+        if len(testers) == 1
+        else f"Testers QA asignados: {tester_labels}"
+    )
     return {
         "id": int(now.timestamp() * 1000),
         "fromStatus": cert_status,
         "toStatus": next_status,
         "changedAt": now.isoformat(),
         "changedBy": current_user.nombre or current_user.username,
-        "reason": f"Tester QA asignado: {tester.nombre} (@{tester.username})",
+        "reason": reason,
     }
+
+
+def _requested_tester_ids(data: GtiAssignTesterRequest) -> List[int]:
+    requested_ids = [*data.tester_user_ids]
+    if data.tester_user_id is not None and not requested_ids:
+        requested_ids.append(data.tester_user_id)
+    unique_ids = list(dict.fromkeys(requested_ids))
+    if not unique_ids:
+        raise HTTPException(
+            status_code=400,
+            detail="Selecciona al menos un Tester QA.",
+        )
+    return unique_ids
+
+
+def _load_assignable_testers(
+    db: Session,
+    tester_ids: List[int],
+    current_user: User,
+) -> List[User]:
+    testers_by_id = {
+        tester.id: tester
+        for tester in db.query(User).filter(User.id.in_(tester_ids)).all()
+    }
+    missing_ids = [tester_id for tester_id in tester_ids if tester_id not in testers_by_id]
+    if missing_ids:
+        raise HTTPException(status_code=404, detail="Uno de los Testers QA seleccionados no existe.")
+    testers = [testers_by_id[tester_id] for tester_id in tester_ids]
+    for tester in testers:
+        _validate_assignable_tester(tester, current_user)
+    return testers
+
+
+def _apply_tester_assignment(cert: GtiCertification, testers: List[User]) -> None:
+    cert.tester_qa_id = testers[0].id
+    cert.tester_qa_ids = [tester.id for tester in testers]
+    cert.tester_qa = testers[0].nombre
+    cert.tester_qa_list = [tester.nombre for tester in testers]
 
 
 def _evaluate_closure_readiness(
@@ -251,6 +342,7 @@ def _cert_to_response(db_cert: GtiCertification) -> dict:
         "administradorQA": db_cert.administrador_qa,
         "testerQA": db_cert.tester_qa,
         "testerQaId": db_cert.tester_qa_id,
+        "testerQaIds": _assigned_tester_id_list(db_cert),
         "estado": db_cert.estado,
         "prioridad": db_cert.prioridad,
         "fechaSolicitud": db_cert.fecha_solicitud,
@@ -375,21 +467,33 @@ def _validate_defect_update(defect: GtiDefect, payload: dict, db: Session) -> No
 # ─── Documentacion de evidencias ─────────────────────────────────────
 
 @router.get("/documentation/certifications/completed")
-def list_completed_documentation_certifications(db: Session = Depends(get_db)):
+def list_completed_documentation_certifications(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     certs = (
         db.query(GtiCertification)
         .filter(GtiCertification.estado.in_(FINAL_CERTIFICATION_STATUSES))
         .order_by(GtiCertification.updated_at.desc())
         .all()
     )
-    return [certification_to_documentation_response(cert) for cert in certs]
+    return [
+        certification_to_documentation_response(cert)
+        for cert in certs
+        if _can_access_certification(cert, current_user)
+    ]
 
 
 @router.post("/documentation/preview")
-def preview_documentation(data: GtiDocumentationRequest, db: Session = Depends(get_db)):
+def preview_documentation(
+    data: GtiDocumentationRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     cert = db.query(GtiCertification).filter(GtiCertification.id == data.certification_id).first()
     if not cert:
         raise HTTPException(status_code=404, detail="GTI Certification not found")
+    _require_certification_access(cert, current_user)
     if cert.estado not in FINAL_CERTIFICATION_STATUSES:
         raise HTTPException(status_code=400, detail="Solo se puede generar documentacion de certificaciones terminadas.")
 
@@ -403,10 +507,15 @@ def preview_documentation(data: GtiDocumentationRequest, db: Session = Depends(g
 
 
 @router.post("/documentation/generate")
-def generate_documentation(data: GtiDocumentationRequest, db: Session = Depends(get_db)):
+def generate_documentation(
+    data: GtiDocumentationRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     cert = db.query(GtiCertification).filter(GtiCertification.id == data.certification_id).first()
     if not cert:
         raise HTTPException(status_code=404, detail="GTI Certification not found")
+    _require_certification_access(cert, current_user)
     if cert.estado not in FINAL_CERTIFICATION_STATUSES:
         raise HTTPException(status_code=400, detail="Solo se puede generar documentacion de certificaciones terminadas.")
 
@@ -445,27 +554,42 @@ def download_documentation_file(path: str = Query("")):
 def list_certifications(
     space_id: Optional[int] = Query(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
 ):
     query = db.query(GtiCertification)
     if space_id is not None:
         query = query.filter(GtiCertification.space_id == space_id)
     certs = query.order_by(GtiCertification.created_at.desc()).all()
-    return [_cert_to_response(c) for c in certs]
+    return [
+        _cert_to_response(cert)
+        for cert in certs
+        if _can_access_certification(cert, current_user)
+    ]
 
 
 @router.get("/certifications/{cert_id}")
-def get_certification(cert_id: int, db: Session = Depends(get_db)):
+def get_certification(
+    cert_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     cert = db.query(GtiCertification).filter(GtiCertification.id == cert_id).first()
     if not cert:
         raise HTTPException(status_code=404, detail="GTI Certification not found")
+    _require_certification_access(cert, current_user)
     return _cert_to_response(cert)
 
 
 @router.get("/certifications/{cert_id}/export-package")
-def export_certification_package(cert_id: int, db: Session = Depends(get_db)):
+def export_certification_package(
+    cert_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     cert = db.query(GtiCertification).filter(GtiCertification.id == cert_id).first()
     if not cert:
         raise HTTPException(status_code=404, detail="GTI Certification not found")
+    _require_certification_access(cert, current_user)
     test_cases = (
         db.query(GtiTestCase)
         .filter(GtiTestCase.certification_id == cert_id)
@@ -487,10 +611,15 @@ def export_certification_package(cert_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/certifications/{cert_id}/closure-readiness")
-def get_certification_closure_readiness(cert_id: int, db: Session = Depends(get_db)):
+def get_certification_closure_readiness(
+    cert_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     cert = db.query(GtiCertification).filter(GtiCertification.id == cert_id).first()
     if not cert:
         raise HTTPException(status_code=404, detail="GTI Certification not found")
+    _require_certification_access(cert, current_user)
     test_cases = db.query(GtiTestCase).filter(GtiTestCase.certification_id == cert_id).all()
     defects = db.query(GtiDefect).filter(GtiDefect.certification_id == cert_id).all()
     return _evaluate_closure_readiness(cert, test_cases, defects)
@@ -601,10 +730,11 @@ def assign_tester_to_certification(
             detail="No se puede reasignar una certificacion cerrada.",
         )
 
-    tester = db.query(User).filter(User.id == data.tester_user_id).first()
-    if not tester:
-        raise HTTPException(status_code=404, detail="El Tester QA seleccionado no existe.")
-    _validate_assignable_tester(tester, current_user)
+    testers = _load_assignable_testers(
+        db,
+        _requested_tester_ids(data),
+        current_user,
+    )
 
     previous_status = cert.estado
     next_status = (
@@ -613,11 +743,9 @@ def assign_tester_to_certification(
         else previous_status
     )
     history = list(cert.historial_estado or [])
-    history.append(_assignment_history_entry(previous_status, next_status, tester, current_user))
+    history.append(_assignment_history_entry(previous_status, next_status, testers, current_user))
 
-    cert.tester_qa_id = tester.id
-    cert.tester_qa = tester.nombre
-    cert.tester_qa_list = [tester.nombre]
+    _apply_tester_assignment(cert, testers)
     cert.estado = next_status
     cert.historial_estado = history
     db.commit()
@@ -633,29 +761,32 @@ def create_certification(
 ):
     payload = data.model_dump()
     tester_user_id = payload.pop("tester_qa_id", None)
+    tester_user_ids = payload.pop("tester_qa_ids", [])
     payload["documentacion"] = payload.get("documentacion") or []
     payload["suspensiones"] = payload.get("suspensiones") or []
     payload["lecciones_aprendidas"] = payload.get("lecciones_aprendidas") or []
     payload["historial_estado"] = payload.get("historial_estado") or []
     payload["etiquetas"] = payload.get("etiquetas") or []
 
-    if tester_user_id is not None:
+    requested_tester_ids = list(dict.fromkeys(tester_user_ids or []))
+    if tester_user_id is not None and not requested_tester_ids:
+        requested_tester_ids.append(tester_user_id)
+
+    if requested_tester_ids:
         _require_certification_assignment_manager(current_user)
-        tester = db.query(User).filter(User.id == tester_user_id).first()
-        if not tester:
-            raise HTTPException(status_code=404, detail="El Tester QA seleccionado no existe.")
-        _validate_assignable_tester(tester, current_user)
+        testers = _load_assignable_testers(db, requested_tester_ids, current_user)
         previous_status = payload.get("estado") or "nueva_solicitud"
-        payload["tester_qa_id"] = tester.id
-        payload["tester_qa"] = tester.nombre
-        payload["tester_qa_list"] = [tester.nombre]
+        payload["tester_qa_id"] = testers[0].id
+        payload["tester_qa_ids"] = [tester.id for tester in testers]
+        payload["tester_qa"] = testers[0].nombre
+        payload["tester_qa_list"] = [tester.nombre for tester in testers]
         payload["estado"] = "tester_qa_asignado"
         payload["historial_estado"] = [
             *payload["historial_estado"],
             _assignment_history_entry(
                 previous_status,
                 "tester_qa_asignado",
-                tester,
+                testers,
                 current_user,
             ),
         ]
@@ -677,6 +808,7 @@ def update_certification(
     cert = db.query(GtiCertification).filter(GtiCertification.id == cert_id).first()
     if not cert:
         raise HTTPException(status_code=404, detail="GTI Certification not found")
+    _require_certification_access(cert, current_user)
     payload = data.model_dump(exclude_unset=True)
     next_status = payload.get("estado")
     if next_status in FINAL_CERT_STATUSES and next_status != cert.estado:
@@ -694,10 +826,15 @@ def update_certification(
 
 
 @router.delete("/certifications/{cert_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_certification(cert_id: int, db: Session = Depends(get_db)):
+def delete_certification(
+    cert_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     cert = db.query(GtiCertification).filter(GtiCertification.id == cert_id).first()
     if not cert:
         raise HTTPException(status_code=404, detail="GTI Certification not found")
+    _require_certification_access(cert, current_user)
     db.delete(cert)
     db.commit()
 
@@ -708,27 +845,43 @@ def delete_certification(cert_id: int, db: Session = Depends(get_db)):
 def list_test_cases(
     certification_id: Optional[int] = Query(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
 ):
     query = db.query(GtiTestCase)
     if certification_id is not None:
         query = query.filter(GtiTestCase.certification_id == certification_id)
+    accessible_ids = _accessible_certification_ids(db, current_user)
+    if accessible_ids is not None:
+        query = query.filter(GtiTestCase.certification_id.in_(accessible_ids))
     cases = query.order_by(GtiTestCase.id).all()
     return [_case_to_response(c) for c in cases]
 
 
 @router.get("/test-cases/{case_id}")
-def get_test_case(case_id: int, db: Session = Depends(get_db)):
+def get_test_case(
+    case_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     case = db.query(GtiTestCase).filter(GtiTestCase.id == case_id).first()
     if not case:
+        raise HTTPException(status_code=404, detail="GTI TestCase not found")
+    cert = db.query(GtiCertification).filter(GtiCertification.id == case.certification_id).first()
+    if not cert or not _can_access_certification(cert, current_user):
         raise HTTPException(status_code=404, detail="GTI TestCase not found")
     return _case_to_response(case)
 
 
 @router.post("/test-cases", status_code=status.HTTP_201_CREATED)
-def create_test_case(data: GtiTestCaseCreate, db: Session = Depends(get_db)):
+def create_test_case(
+    data: GtiTestCaseCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     cert = db.query(GtiCertification).filter(GtiCertification.id == data.certification_id).first()
     if not cert:
         raise HTTPException(status_code=404, detail="GTI Certification not found")
+    _require_certification_access(cert, current_user)
     case = GtiTestCase(**data.model_dump())
     db.add(case)
     db.commit()
@@ -737,9 +890,17 @@ def create_test_case(data: GtiTestCaseCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/test-cases/{case_id}")
-def update_test_case(case_id: int, data: GtiTestCaseUpdate, db: Session = Depends(get_db)):
+def update_test_case(
+    case_id: int,
+    data: GtiTestCaseUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     case = db.query(GtiTestCase).filter(GtiTestCase.id == case_id).first()
     if not case:
+        raise HTTPException(status_code=404, detail="GTI TestCase not found")
+    cert = db.query(GtiCertification).filter(GtiCertification.id == case.certification_id).first()
+    if not cert or not _can_access_certification(cert, current_user):
         raise HTTPException(status_code=404, detail="GTI TestCase not found")
     for key, value in data.model_dump(exclude_unset=True).items():
         setattr(case, key, value)
@@ -749,9 +910,16 @@ def update_test_case(case_id: int, data: GtiTestCaseUpdate, db: Session = Depend
 
 
 @router.delete("/test-cases/{case_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_test_case(case_id: int, db: Session = Depends(get_db)):
+def delete_test_case(
+    case_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     case = db.query(GtiTestCase).filter(GtiTestCase.id == case_id).first()
     if not case:
+        raise HTTPException(status_code=404, detail="GTI TestCase not found")
+    cert = db.query(GtiCertification).filter(GtiCertification.id == case.certification_id).first()
+    if not cert or not _can_access_certification(cert, current_user):
         raise HTTPException(status_code=404, detail="GTI TestCase not found")
     db.delete(case)
     db.commit()
@@ -763,27 +931,43 @@ def delete_test_case(case_id: int, db: Session = Depends(get_db)):
 def list_defects(
     certification_id: Optional[int] = Query(None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
 ):
     query = db.query(GtiDefect)
     if certification_id is not None:
         query = query.filter(GtiDefect.certification_id == certification_id)
+    accessible_ids = _accessible_certification_ids(db, current_user)
+    if accessible_ids is not None:
+        query = query.filter(GtiDefect.certification_id.in_(accessible_ids))
     defects = query.order_by(GtiDefect.id).all()
     return [_defect_to_response(d) for d in defects]
 
 
 @router.get("/defects/{defect_id}")
-def get_defect(defect_id: int, db: Session = Depends(get_db)):
+def get_defect(
+    defect_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     defect = db.query(GtiDefect).filter(GtiDefect.id == defect_id).first()
     if not defect:
+        raise HTTPException(status_code=404, detail="GTI Defect not found")
+    cert = db.query(GtiCertification).filter(GtiCertification.id == defect.certification_id).first()
+    if not cert or not _can_access_certification(cert, current_user):
         raise HTTPException(status_code=404, detail="GTI Defect not found")
     return _defect_to_response(defect)
 
 
 @router.post("/defects", status_code=status.HTTP_201_CREATED)
-def create_defect(data: GtiDefectCreate, db: Session = Depends(get_db)):
+def create_defect(
+    data: GtiDefectCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     cert = db.query(GtiCertification).filter(GtiCertification.id == data.certification_id).first()
     if not cert:
         raise HTTPException(status_code=404, detail="GTI Certification not found")
+    _require_certification_access(cert, current_user)
     _validate_defect_create(cert, data, db)
     defect = GtiDefect(**data.model_dump())
     db.add(defect)
@@ -793,9 +977,17 @@ def create_defect(data: GtiDefectCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/defects/{defect_id}")
-def update_defect(defect_id: int, data: GtiDefectUpdate, db: Session = Depends(get_db)):
+def update_defect(
+    defect_id: int,
+    data: GtiDefectUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     defect = db.query(GtiDefect).filter(GtiDefect.id == defect_id).first()
     if not defect:
+        raise HTTPException(status_code=404, detail="GTI Defect not found")
+    cert = db.query(GtiCertification).filter(GtiCertification.id == defect.certification_id).first()
+    if not cert or not _can_access_certification(cert, current_user):
         raise HTTPException(status_code=404, detail="GTI Defect not found")
     payload = data.model_dump(exclude_unset=True)
     _validate_defect_update(defect, payload, db)
@@ -807,9 +999,16 @@ def update_defect(defect_id: int, data: GtiDefectUpdate, db: Session = Depends(g
 
 
 @router.delete("/defects/{defect_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_defect(defect_id: int, db: Session = Depends(get_db)):
+def delete_defect(
+    defect_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     defect = db.query(GtiDefect).filter(GtiDefect.id == defect_id).first()
     if not defect:
+        raise HTTPException(status_code=404, detail="GTI Defect not found")
+    cert = db.query(GtiCertification).filter(GtiCertification.id == defect.certification_id).first()
+    if not cert or not _can_access_certification(cert, current_user):
         raise HTTPException(status_code=404, detail="GTI Defect not found")
     db.delete(defect)
     db.commit()

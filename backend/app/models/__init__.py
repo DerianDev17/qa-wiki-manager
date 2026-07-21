@@ -2,6 +2,7 @@
 from sqlalchemy.orm import relationship, backref
 from datetime import datetime
 import enum
+from sqlalchemy import Index
 
 from app.models.user import User, VALID_ROLES
 from app.models.user_management import UserAuditLog, UserGroup, UserGroupMember, Notification, Role, RESOURCES, ACTIONS, DEFAULT_ROLES
@@ -97,6 +98,50 @@ class PageComment(Base):
     content = Column(Text, nullable=False)
     author_name = Column(String(255), nullable=True, default="Anonymous")
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class ChatConversation(Base):
+    __tablename__ = "chat_conversations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(160), nullable=False, default="Nueva conversación")
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    messages = relationship(
+        "ChatMessage",
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="ChatMessage.created_at, ChatMessage.id",
+    )
+
+    __table_args__ = (
+        Index("ix_chat_conversations_user_updated", "user_id", "updated_at"),
+    )
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    conversation_id = Column(
+        Integer,
+        ForeignKey("chat_conversations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    role = Column(String(20), nullable=False)
+    content = Column(Text, nullable=False)
+    context_label = Column(String(100), nullable=True)
+    supported = Column(Boolean, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    conversation = relationship("ChatConversation", back_populates="messages")
+
+    __table_args__ = (
+        Index("ix_chat_messages_conversation_created", "conversation_id", "created_at"),
+    )
 
 
 class Certification(Base):
@@ -290,6 +335,7 @@ class GtiCertification(Base):
     administrador_qa = Column(String(255), default="")
     tester_qa = Column(String(255), default="")
     tester_qa_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    tester_qa_ids = Column(JSON, default=list)
     estado = Column(String(50), default=GtiCertificationStatus.NUEVA_SOLICITUD.value)
     prioridad = Column(String(20), default=TaskPriority.MEDIUM.value)
     fecha_solicitud = Column(String(30), default="")

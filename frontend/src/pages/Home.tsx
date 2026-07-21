@@ -5,11 +5,10 @@ import { useGtiStore } from "@/store/gtiStore";
 import { StatCard } from "@/components/ui/StatCard";
 import { useVisitedItems } from "@/hooks/useVisitedItems";
 import { useEffect, useRef } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
-  Folder, FileText, Clock, BarChart3, Bug, Star, Sparkles,
-  LayoutDashboard, ChevronRight, CheckCircle2, MessageSquare,
-  Search, ArrowRight,
+  Folder, FileText, Clock, BarChart3, Bug, Sparkles,
+  ChevronRight, CheckCircle2, MessageSquare,
 } from "lucide-react";
 
 const APP_CARDS = [
@@ -26,6 +25,13 @@ const APP_CARDS = [
     description: "Planes de prueba, casos y revisión de resultados",
     href: "/certifications",
     color: "bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400",
+  },
+  {
+    icon: MessageSquare,
+    label: "Chat QA",
+    description: "Consulta de forma conversacional los datos disponibles",
+    href: "/chat",
+    color: "bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300",
   },
   {
     icon: Clock,
@@ -242,51 +248,6 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Chat placeholder */}
-      <section className="animate-fade-in-up stagger-5">
-        <div className="flex items-center gap-2 mb-4">
-          <div className="w-1 h-5 bg-accent rounded-full" />
-          <h2 className="text-lg font-semibold text-foreground">
-            Chat
-          </h2>
-        </div>
-        <div className="bg-card rounded-xl border border-border p-8">
-          <div className="max-w-lg mx-auto">
-            <div className="flex flex-col gap-3 mb-6">
-              <div className="flex justify-start">
-                <div className="bg-muted rounded-2xl rounded-bl-sm px-4 py-2.5 max-w-[80%]">
-                  <p className="text-sm text-foreground/80">
-                    ¡Hola! ¿En qué puedo ayudarte hoy?
-                  </p>
-                </div>
-              </div>
-              <div className="flex justify-end">
-                <div className="bg-primary/10 rounded-2xl rounded-br-sm px-4 py-2.5 max-w-[80%]">
-                  <p className="text-sm text-foreground/80">
-                    Necesito revisar el estado de las certificaciones
-                  </p>
-                </div>
-              </div>
-              <div className="flex justify-start">
-                <div className="bg-muted rounded-2xl rounded-bl-sm px-4 py-2.5 max-w-[80%]">
-                  <p className="text-sm text-muted-foreground italic">
-                    Esta funcionalidad estará disponible próximamente...
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="text-center">
-              <div className="inline-flex items-center gap-2 px-4 py-2 bg-muted rounded-full text-sm text-muted-foreground">
-                <MessageSquare className="w-4 h-4" />
-                Chat integrado — Próximamente
-              </div>
-              <p className="text-xs text-muted-foreground/60 mt-2">
-                Colabora en tiempo real con tu equipo desde un solo lugar
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
     </div>
   );
 }

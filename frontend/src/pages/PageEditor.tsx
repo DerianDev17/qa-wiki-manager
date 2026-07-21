@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -9,12 +9,14 @@ import {
   Loader2,
   MessageSquare,
   Plus,
+  AlertTriangle,
 } from "lucide-react";
 import { api } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
 import { TiptapEditor } from "@/components/editor/TiptapEditor";
 import { useToast } from "@/components/ui/Toast";
 import type { Page, PageVersion, PageComment, PageUpdate } from "@/types";
+import { decidePageDraftUpdate } from "@/utils/pageDraft";
 
 export function PageEditorPage() {
   const { pageId } = useParams<{ pageId: string }>();
@@ -29,6 +31,10 @@ export function PageEditorPage() {
   const [originalTitle, setOriginalTitle] = useState("");
   const [commentText, setCommentText] = useState("");
   const [authorName, setAuthorName] = useState("Usuario");
+  const [pendingRemotePage, setPendingRemotePage] = useState<Page | null>(null);
+  const loadedPageIdRef = useRef<number | null>(null);
+  const draftRef = useRef({ title, content, originalTitle, originalContent });
+  draftRef.current = { title, content, originalTitle, originalContent };
 
   const hasUnsavedChanges = title !== originalTitle || content !== originalContent;
 
@@ -74,10 +80,25 @@ export function PageEditorPage() {
 
   useEffect(() => {
     if (page) {
+      const decision = decidePageDraftUpdate({
+        loadedPageId: loadedPageIdRef.current,
+        incomingPageId: page.id,
+        ...draftRef.current,
+        incomingTitle: page.title,
+        incomingContent: page.content || "",
+      });
+      if (decision === "preserve-conflict") {
+        setPendingRemotePage(page);
+        return;
+      }
+      if (decision === "preserve") return;
+
       setTitle(page.title);
       setContent(page.content || "");
       setOriginalTitle(page.title);
       setOriginalContent(page.content || "");
+      loadedPageIdRef.current = page.id;
+      setPendingRemotePage(null);
     }
   }, [page]);
 
@@ -88,6 +109,7 @@ export function PageEditorPage() {
       queryClient.invalidateQueries({ queryKey: ["pages"] });
       setOriginalTitle(title);
       setOriginalContent(content);
+      setPendingRemotePage(null);
       addToast("success", "Página guardada", "Los cambios se han guardado correctamente");
     },
     onError: () => {
@@ -192,6 +214,35 @@ export function PageEditorPage() {
           </button>
         </div>
       </div>
+
+      {pendingRemotePage && (
+        <div
+          role="alert"
+          className="mb-6 flex items-start justify-between gap-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p className="text-sm font-semibold">Otra persona actualizó esta página</p>
+              <p className="text-xs opacity-80">Tu borrador local se conservó para evitar perder cambios.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setTitle(pendingRemotePage.title);
+              setContent(pendingRemotePage.content || "");
+              setOriginalTitle(pendingRemotePage.title);
+              setOriginalContent(pendingRemotePage.content || "");
+              loadedPageIdRef.current = pendingRemotePage.id;
+              setPendingRemotePage(null);
+            }}
+            className="shrink-0 rounded-md border border-amber-400 px-3 py-1.5 text-xs font-semibold hover:bg-amber-100 dark:border-amber-600 dark:hover:bg-amber-900/60"
+          >
+            Cargar versión remota
+          </button>
+        </div>
+      )}
 
       <input
         type="text"

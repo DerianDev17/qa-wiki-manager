@@ -5,7 +5,6 @@ import time
 from collections import defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException, status, Request
-from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
@@ -61,6 +60,8 @@ def hash_password(password: str) -> str:
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     to_encode = data.copy()
+    if "sub" in to_encode:
+        to_encode["sub"] = str(to_encode["sub"])
     expire = datetime.utcnow() + (expires_delta or timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS))
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=ALGORITHM)
@@ -74,6 +75,24 @@ def decode_token(token: str) -> Optional[dict]:
         return payload
     except JWTError:
         return None
+
+
+def resolve_token_user(token: str, db: Session) -> Optional[User]:
+    payload = decode_token(token)
+    if not payload:
+        return None
+
+    user_id = payload.get("sub")
+    if user_id is None:
+        return None
+
+    return db.query(User).filter(User.id == user_id).first()
+
+
+def token_user_is_active(user: User) -> bool:
+    if not user.activo and not user.super_admin:
+        return False
+    return not (user.locked_until and user.locked_until > datetime.utcnow())
 
 
 def _get_dev_user(db: Session) -> Optional[User]:
@@ -115,36 +134,14 @@ async def get_current_user(
         )
 
     token = credentials.credentials
-    payload = decode_token(token)
-    if not payload:
-        dev_user = _get_dev_user(db)
-        if dev_user:
-            return dev_user
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    user_id = payload.get("sub")
-    if not user_id:
-        dev_user = _get_dev_user(db)
-        if dev_user:
-            return dev_user
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token payload",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    user = db.query(User).filter(User.id == user_id).first()
+    user = resolve_token_user(token, db)
     if not user:
         dev_user = _get_dev_user(db)
         if dev_user:
             return dev_user
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found",
+            detail="Invalid or expired token",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -228,7 +225,6 @@ def get_user_permissions(user: User) -> list[str]:
 
 @router.post("/login")
 async def login(request: LoginRequest, req: Request, db: Session = Depends(get_db)):
-    import traceback as _tb
     try:
         client_ip = req.client.host if req.client else "unknown"
         _check_rate_limit(client_ip)
@@ -277,14 +273,21 @@ async def login(request: LoginRequest, req: Request, db: Session = Depends(get_d
         }
     except HTTPException:
         raise
-    except Exception as _e:
-        _tb_str = "".join(_tb.format_exception(type(_e), _e, _e.__traceback__))
-        logger.critical(f"LOGIN CRASH:\n{_tb_str}")
-        return JSONResponse(status_code=500, content={"error": type(_e).__name__, "detail": str(_e), "trace": _tb_str})
+    except Exception:
+        logger.exception("Unexpected login failure")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error",
+        )
 
 
 @router.post("/register", response_model=UserResponse)
-async def register(request: RegisterRequest, req: Request, db: Session = Depends(get_db)):
+async def register(
+    request: RegisterRequest,
+    req: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_super_admin),
+):
     existing = db.query(User).filter(User.username == request.username).first()
     if existing:
         raise HTTPException(

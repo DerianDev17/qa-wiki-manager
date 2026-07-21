@@ -11,14 +11,24 @@ from fastapi.staticfiles import StaticFiles
 from datetime import datetime
 
 from app.config import settings
-from app.database import get_db, engine, Base, init_db
+from app.database import SessionLocal, get_db, engine, Base, init_db
 from app.services.pdf_service import is_libreoffice_available
 
 
-from app.routers import spaces, pages, certifications, test_cases, documents, dashboard, evidence, tasks, cleanup, templates, time_entries, gti
-from app.routers.auth import router as auth_router
+from app.routers import spaces, pages, certifications, test_cases, documents, dashboard, evidence, tasks, cleanup, templates, time_entries, gti, realtime, chat
+from app.routers.auth import (
+    resolve_token_user,
+    router as auth_router,
+    token_user_is_active,
+)
 from app.routers.users import router as users_router
 from app.routers.documents import router as documents_router
+from app.services.realtime import (
+    realtime_action,
+    realtime_manager,
+    realtime_resource,
+    should_broadcast_change,
+)
 
 
 logging.basicConfig(
@@ -86,7 +96,7 @@ app.add_middleware(
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=settings.CORS_ALLOW_CREDENTIALS,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Accept", "X-Requested-With", "X-API-Key", "X-Cleanup-Token"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "X-Requested-With", "X-API-Key", "X-Cleanup-Token", "X-Realtime-Client-ID"],
 )
 
 app.mount("/uploads", StaticFiles(directory=str(settings.UPLOADS_DIR)), name="uploads")
@@ -98,6 +108,65 @@ async def add_security_headers(request: Request, call_next):
     for header, value in SECURITY_HEADERS.items():
         response.headers.setdefault(header, value)
     return response
+
+
+@app.middleware("http")
+async def publish_realtime_changes(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if should_broadcast_change(request.method, path, response.status_code):
+        origin_client_id = request.headers.get("x-realtime-client-id")
+        if origin_client_id:
+            origin_client_id = origin_client_id.strip()[:128] or None
+        realtime_manager.publish_change(
+            resource=realtime_resource(path),
+            action=realtime_action(request.method),
+            path=path,
+            origin_client_id=origin_client_id,
+        )
+    return response
+
+
+PUBLIC_MUTATION_PATHS = {
+    "/api/auth/login",
+    "/api/cleanup/test-data",
+}
+
+
+@app.middleware("http")
+async def require_authenticated_mutations(request: Request, call_next):
+    if (
+        settings.DEBUG
+        or request.method.upper() not in {"POST", "PUT", "PATCH", "DELETE"}
+        or not request.url.path.startswith("/api/")
+        or request.url.path in PUBLIC_MUTATION_PATHS
+    ):
+        return await call_next(request)
+
+    authorization = request.headers.get("authorization", "")
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Token required"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    with SessionLocal() as db:
+        user = resolve_token_user(token, db)
+        if user is None:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Invalid or expired token"},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        if not token_user_is_active(user):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "User account is inactive or locked"},
+            )
+
+    return await call_next(request)
 
 
 
@@ -123,10 +192,8 @@ async def global_exception_handler(request: Request, exc: Exception):
     return JSONResponse(
         status_code=500,
         content={
-            "detail": str(exc),
-            "type": type(exc).__name__,
+            "detail": "Internal server error",
             "error_id": error_id,
-            "trace": exc_trace,
         }
     )
 
@@ -145,6 +212,8 @@ app.include_router(time_entries.router)
 app.include_router(gti.router)
 app.include_router(auth_router)
 app.include_router(users_router)
+app.include_router(realtime.router)
+app.include_router(chat.router)
 
 
 

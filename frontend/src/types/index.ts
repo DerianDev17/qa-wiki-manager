@@ -792,4 +792,32 @@ export interface GtiDocumentationGenerateResponse {
   errors: { test_case_id: number; identificador: string; message: string }[];
 }
 
+export interface ChatMessage {
+  id: number;
+  conversation_id: number;
+  role: "user" | "assistant";
+  content: string;
+  context_label: string | null;
+  supported: boolean | null;
+  created_at: string;
+}
+
+export interface ChatConversationSummary {
+  id: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatConversation extends ChatConversationSummary {
+  messages: ChatMessage[];
+}
+
+export interface ChatMessageCreate {
+  role: "user" | "assistant";
+  content: string;
+  context_label?: string;
+  supported?: boolean;
+}
+
 

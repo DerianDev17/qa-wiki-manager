@@ -1,4 +1,6 @@
-from sqlalchemy import create_engine, text, inspect
+import sqlite3
+
+from sqlalchemy import create_engine, event, text, inspect
 from sqlalchemy.orm import sessionmaker
 from contextlib import contextmanager
 
@@ -6,11 +8,29 @@ from app.config import settings
 from app.base import Base
 
 
+_is_sqlite = settings.DATABASE_URL.startswith("sqlite")
+
+
 engine = create_engine(
     settings.DATABASE_URL,
-    connect_args={"check_same_thread": False} if "sqlite" in settings.DATABASE_URL else {},
+    connect_args={"check_same_thread": False, "timeout": 30} if _is_sqlite else {},
     echo=settings.DEBUG
 )
+
+
+def _configure_sqlite_connection(dbapi_connection, _connection_record) -> None:
+    if not isinstance(dbapi_connection, sqlite3.Connection):
+        return
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA busy_timeout=30000")
+    finally:
+        cursor.close()
+
+
+if _is_sqlite:
+    event.listen(engine, "connect", _configure_sqlite_connection)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
@@ -45,6 +65,8 @@ def _migrate_add_columns():
                 conn.execute(text("ALTER TABLE gti_certifications ADD COLUMN historial_estado JSON DEFAULT '[]'"))
             if "etiquetas" not in cert_cols:
                 conn.execute(text("ALTER TABLE gti_certifications ADD COLUMN etiquetas JSON DEFAULT '[]'"))
+            if "tester_qa_ids" not in cert_cols:
+                conn.execute(text("ALTER TABLE gti_certifications ADD COLUMN tester_qa_ids JSON DEFAULT '[]'"))
 
     if "gti_test_cases" in insp.get_table_names():
         case_cols = {c["name"] for c in insp.get_columns("gti_test_cases")}
@@ -99,7 +121,11 @@ def init_db():
     from app.models import Space, Page, PageVersion, PageComment
     from app.models import Certification, TestCase, Evidence, Template, Task
     from app.models import GtiCertification, GtiTestCase, GtiDefect
+    from app.models import ChatConversation, ChatMessage
     from app.models import User, UserAuditLog, UserGroup, UserGroupMember, Notification, Role
+    if _is_sqlite:
+        with engine.connect() as conn:
+            conn.exec_driver_sql("PRAGMA journal_mode=WAL")
     Base.metadata.create_all(bind=engine)
     _migrate_add_columns()
     _migrate_add_user_management_columns()

@@ -1,5 +1,7 @@
+import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
 
 import pytest
@@ -8,6 +10,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.main import app
+from app.main import global_exception_handler
 from app.config import settings
 from app.services.docx_generator import sanitize_filename
 
@@ -109,6 +112,93 @@ class TestSecurity:
         assert "frame-ancestors 'none'" in csp
         assert "object-src 'none'" in csp
         assert "'unsafe-eval'" not in csp
+
+    def test_legacy_mutations_require_authentication(self, client, monkeypatch):
+        monkeypatch.setattr(settings, "DEBUG", False)
+
+        response = client.post(
+            "/api/time-entries/manual",
+            json={
+                "description": "anonymous probe",
+                "start_time": "2026-07-21T10:00:00",
+                "end_time": "2026-07-21T10:01:00",
+                "user": "anonymous",
+            },
+        )
+
+        assert response.status_code == 401
+
+        register_response = client.post(
+            "/api/auth/register",
+            json={
+                "username": "anonymous-register",
+                "email": "anonymous-register@example.com",
+                "password": "Unsafe123",
+                "nombre": "Anonymous",
+                "rol": "tester_qa",
+            },
+        )
+        assert register_response.status_code == 401
+
+    def test_authenticated_mutations_remain_available(
+        self,
+        client,
+        test_db,
+        monkeypatch,
+    ):
+        from app.models.user import User
+        from app.routers.auth import create_access_token, hash_password
+
+        user = User(
+            username="authenticated-writer",
+            email="authenticated-writer@example.com",
+            password_hash=hash_password("Writer123"),
+            nombre="Authenticated Writer",
+            rol="tester_qa",
+            activo=True,
+            super_admin=False,
+        )
+        test_db.add(user)
+        test_db.commit()
+        token = create_access_token(
+            {"sub": user.id, "username": user.username, "rol": user.rol}
+        )
+
+        class TestSessionContext:
+            def __enter__(self):
+                return test_db
+
+            def __exit__(self, *_args):
+                return False
+
+        monkeypatch.setattr(settings, "DEBUG", False)
+        monkeypatch.setattr("app.main.SessionLocal", TestSessionContext)
+
+        response = client.post(
+            "/api/time-entries/manual",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "description": "authenticated probe",
+                "start_time": "2026-07-21T10:00:00",
+                "end_time": "2026-07-21T10:01:00",
+                "user": user.email,
+            },
+        )
+
+        assert response.status_code == 201
+
+    @pytest.mark.asyncio
+    async def test_unhandled_errors_do_not_expose_tracebacks(self):
+        response = await global_exception_handler(
+            SimpleNamespace(url="http://testserver/api/probe"),
+            RuntimeError("database password appeared here"),
+        )
+        body = json.loads(response.body)
+
+        assert body["detail"] == "Internal server error"
+        assert "trace" not in body
+        assert "type" not in body
+        assert "database password" not in response.body.decode()
 
 
 class TestPathTraversalDefense:

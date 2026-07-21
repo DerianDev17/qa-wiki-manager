@@ -257,27 +257,28 @@ test.describe('Certifications', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/certifications');
 
-    const tester = await page.evaluate(async () => {
+    const testers = await page.evaluate(async () => {
       const token = window.localStorage.getItem('gti-auth-token');
       const suffix = Date.now();
       const headers = {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       };
-      const userResponse = await fetch('/api/users/', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          username: `e2e_tester_${suffix}`,
-          email: `e2e_tester_${suffix}@example.com`,
-          password: 'E2eTester!123',
-          nombre: `Tester Asignable ${suffix}`,
-          rol: 'tester_qa',
-        }),
-      });
-      if (!userResponse.ok) throw new Error(`No se pudo crear el tester: ${userResponse.status}`);
-      const tester = await userResponse.json() as { id: number; username: string; nombre: string };
-      return tester;
+      return Promise.all([1, 2].map(async (index) => {
+        const userResponse = await fetch('/api/users/', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            username: `e2e_tester_${index}_${suffix}`,
+            email: `e2e_tester_${index}_${suffix}@example.com`,
+            password: 'E2eTester!123',
+            nombre: `Tester Asignable ${index} ${suffix}`,
+            rol: 'tester_qa',
+          }),
+        });
+        if (!userResponse.ok) throw new Error(`No se pudo crear el tester: ${userResponse.status}`);
+        return userResponse.json() as Promise<{ id: number; username: string; nombre: string }>;
+      }));
     });
 
     let certificationId: number | null = null;
@@ -288,13 +289,17 @@ test.describe('Certifications', () => {
       await page.getByPlaceholder('Ej: Certificación Módulo de Pagos').fill('Certificación asignada al crear');
 
       const assignment = page.getByRole('group', { name: 'Asignación inicial' });
-      await assignment.getByLabel('Tester QA responsable *').selectOption(String(tester.id));
-      await expect(assignment.getByText(tester.nombre, { exact: true })).toBeVisible();
+      for (const tester of testers) {
+        await assignment.getByRole('checkbox', { name: new RegExp(tester.nombre) }).check();
+      }
+      await expect(assignment.getByText('2 testers seleccionados')).toBeVisible();
       await page.getByRole('button', { name: 'Crear certificación' }).click();
 
       await expect(page).toHaveURL(/\/certifications\/\d+$/);
       certificationId = Number(page.url().match(/\/certifications\/(\d+)$/)?.[1]);
-      await expect(page.getByText(tester.nombre, { exact: true }).first()).toBeVisible();
+      for (const tester of testers) {
+        await expect(page.getByText(tester.nombre, { exact: true }).first()).toBeVisible();
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
       const assigned = await page.evaluate(async (certificationId) => {
@@ -302,20 +307,22 @@ test.describe('Certifications', () => {
         const response = await fetch(`/api/gti/certifications/${certificationId}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
-        return response.json() as Promise<{ testerQaId: number; testerQA: string; estado: string }>;
+        return response.json() as Promise<{ testerQaIds: number[]; testerQaList: string[]; estado: string }>;
       }, certificationId);
-      expect(assigned.testerQaId).toBe(tester.id);
-      expect(assigned.testerQA).toBe(tester.nombre);
+      expect(assigned.testerQaIds).toEqual(testers.map((tester) => tester.id));
+      expect(assigned.testerQaList).toEqual(testers.map((tester) => tester.nombre));
       expect(assigned.estado).toBe('tester_qa_asignado');
     } finally {
-      await page.evaluate(async ({ certificationId, testerId }) => {
+      await page.evaluate(async ({ certificationId, testerIds }) => {
         const token = window.localStorage.getItem('gti-auth-token');
         const headers = { Authorization: `Bearer ${token}` };
         if (certificationId) {
           await fetch(`/api/gti/certifications/${certificationId}`, { method: 'DELETE', headers });
         }
-        await fetch(`/api/users/${testerId}`, { method: 'DELETE', headers });
-      }, { certificationId, testerId: tester.id });
+        await Promise.all(testerIds.map((testerId) => (
+          fetch(`/api/users/${testerId}`, { method: 'DELETE', headers })
+        )));
+      }, { certificationId, testerIds: testers.map((tester) => tester.id) });
     }
   });
 

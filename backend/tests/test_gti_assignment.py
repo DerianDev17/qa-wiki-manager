@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 
 from app.main import app
-from app.models import GtiCertification
+from app.models import GtiCertification, GtiDefect, GtiTestCase
 from app.models.user import User
 from app.routers.auth import get_current_active_user
 
@@ -145,6 +145,106 @@ def test_assign_tester_uses_user_identity_and_advances_pending_certification(cli
     test_db.refresh(cert)
     assert cert.tester_qa_id == tester.id
     assert cert.tester_qa == "Sandra Heredia"
+
+
+def test_admin_can_assign_multiple_testers_to_same_certification(client, test_db):
+    first_tester = _create_user(test_db, nombre="Sandra Heredia")
+    second_tester = _create_user(test_db, nombre="Daysi Plazas")
+    cert = _create_certification(test_db)
+
+    response = client.post(
+        f"/api/gti/certifications/{cert.id}/assign-tester",
+        json={"tester_user_ids": [first_tester.id, second_tester.id]},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["testerQaId"] == first_tester.id
+    assert body["testerQaIds"] == [first_tester.id, second_tester.id]
+    assert body["testerQA"] == "Sandra Heredia"
+    assert body["testerQaList"] == ["Sandra Heredia", "Daysi Plazas"]
+    assert "Sandra Heredia" in body["historialEstado"][-1]["reason"]
+    assert "Daysi Plazas" in body["historialEstado"][-1]["reason"]
+
+
+def test_admin_can_assign_multiple_testers_while_creating_certification(client, test_db):
+    first_tester = _create_user(test_db, nombre="Tester Uno")
+    second_tester = _create_user(test_db, nombre="Tester Dos")
+
+    response = client.post(
+        "/api/gti/certifications",
+        json={
+            "codigo_requerimiento": "REQ-CREATE-MULTI-001",
+            "nombre": "Certificacion con equipo QA",
+            "tipo": "requerimiento_interno",
+            "tester_qa_ids": [first_tester.id, second_tester.id],
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["testerQaIds"] == [first_tester.id, second_tester.id]
+    assert response.json()["testerQaList"] == ["Tester Uno", "Tester Dos"]
+
+
+def test_non_admin_only_lists_certifications_assigned_to_them(client, test_db):
+    current_tester = _create_user(test_db, nombre="Tester actual")
+    other_tester = _create_user(test_db, nombre="Tester externo")
+    assigned = _create_certification(test_db)
+    assigned.tester_qa_id = current_tester.id
+    assigned.tester_qa_ids = [current_tester.id, other_tester.id]
+    assigned.tester_qa = current_tester.nombre
+    assigned.tester_qa_list = [current_tester.nombre, other_tester.nombre]
+    hidden = _create_certification(test_db)
+    hidden.tester_qa_id = other_tester.id
+    hidden.tester_qa_ids = [other_tester.id]
+    hidden.tester_qa = other_tester.nombre
+    hidden.tester_qa_list = [other_tester.nombre]
+    test_db.commit()
+    _authenticate_as(current_tester)
+
+    response = client.get("/api/gti/certifications")
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == [assigned.id]
+
+
+def test_non_admin_cannot_access_unassigned_certification_or_related_items(client, test_db):
+    current_tester = _create_user(test_db, nombre="Tester actual")
+    other_tester = _create_user(test_db, nombre="Tester externo")
+    hidden = _create_certification(test_db)
+    hidden.tester_qa_id = other_tester.id
+    hidden.tester_qa_ids = [other_tester.id]
+    hidden.tester_qa = other_tester.nombre
+    hidden.tester_qa_list = [other_tester.nombre]
+    test_case = GtiTestCase(
+        certification_id=hidden.id,
+        identificador="CP-OCULTO-001",
+        nombre="Caso oculto",
+    )
+    defect = GtiDefect(
+        certification_id=hidden.id,
+        identificador="DEF-OCULTO-001",
+        descripcion="Defecto oculto",
+    )
+    test_db.add_all([test_case, defect])
+    test_db.commit()
+    _authenticate_as(current_tester)
+
+    assert client.get(f"/api/gti/certifications/{hidden.id}").status_code == 404
+    assert client.get("/api/gti/test-cases").json() == []
+    assert client.get(f"/api/gti/test-cases/{test_case.id}").status_code == 404
+    assert client.get("/api/gti/defects").json() == []
+    assert client.get(f"/api/gti/defects/{defect.id}").status_code == 404
+
+
+def test_admin_still_lists_all_certifications(client, test_db):
+    _create_certification(test_db)
+    _create_certification(test_db)
+
+    response = client.get("/api/gti/certifications")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 2
 
 
 def test_reassignment_preserves_an_in_progress_certification_status(client, test_db):

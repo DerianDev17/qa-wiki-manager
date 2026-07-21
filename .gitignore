@@ -1,2 +1,17 @@
 # Generated documents and export packages are runtime data.
 /output/
+
+# Local secrets and runtime data.
+backend/.env
+data/backups/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+
+# Generated Python and frontend artifacts.
+**/__pycache__/
+.venv/
+.pytest_cache/
+*.py[cod]
+frontend/node_modules/
+frontend/dist/

@@ -11,6 +11,7 @@ import {
   Shield,
   Bug,
   ScrollText,
+  MessageSquare,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { useClickOutside } from "@/hooks/useClickOutside";
@@ -37,6 +38,13 @@ const APPS: AppItem[] = [
     icon: <LayoutGrid className="w-5 h-5" />,
     route: "/for-you",
     description: "Tu espacio personal",
+  },
+  {
+    id: "chat",
+    label: "Chat QA",
+    icon: <MessageSquare className="w-5 h-5" />,
+    route: "/chat",
+    description: "Asistente de trabajo QA",
   },
   {
     id: "certifications",

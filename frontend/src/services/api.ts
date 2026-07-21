@@ -38,8 +38,13 @@
   GtiAssignableTester,
   SpaceMember,
   SpaceActivity,
+  ChatConversation,
+  ChatConversationSummary,
+  ChatMessage,
+  ChatMessageCreate,
 } from "@/types";
 import type { GtiClosureOutcome, GtiClosureReadiness } from "@/utils/certificationClosure";
+import { getRealtimeClientId } from "@/services/realtime";
 
 const API_BASE = "/api";
 
@@ -80,6 +85,7 @@ async function request<T>(
 
   const headers: Headers = new Headers({
     "Content-Type": "application/json",
+    "X-Realtime-Client-ID": getRealtimeClientId(),
   });
   if (apiKey) headers.set("X-API-Key", apiKey);
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -154,6 +160,25 @@ export interface BatchCreateResponse {
 }
 
 export const api = {
+  chat: {
+    getConversations: (limit = 50) =>
+      request<ChatConversationSummary[]>(`/chat/conversations?limit=${limit}`),
+    getConversation: (id: number) =>
+      request<ChatConversation>(`/chat/conversations/${id}`),
+    createConversation: (data: { title?: string } = {}) =>
+      request<ChatConversation>("/chat/conversations", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    addMessage: (conversationId: number, data: ChatMessageCreate) =>
+      request<ChatMessage>(`/chat/conversations/${conversationId}/messages`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    deleteConversation: (id: number) =>
+      request<void>(`/chat/conversations/${id}`, { method: "DELETE" }),
+  },
+
   dashboard: {
     getStats: () => request<DashboardStats>("/dashboard/stats"),
     getRecentActivity: () => request<{
