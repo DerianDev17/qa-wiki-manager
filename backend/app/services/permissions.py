@@ -107,7 +107,7 @@ def has_role_permission(user: User, resource: str, action: str) -> bool:
         return True
 
     allowed_roles = PERMISSION_MATRIX.get(resource, {}).get(action, [])
-    return user.rol in allowed_roles
+    return "*" in allowed_roles or user.rol in allowed_roles
 
 
 def require_resource_permission(resource: str, action: str):

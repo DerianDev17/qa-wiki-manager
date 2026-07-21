@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 const STORAGE_KEY = "qa-wiki-visited";
+const CHANGE_EVENT = "qa-wiki-visited-changed";
 const MAX_ITEMS = 20;
 
 export interface VisitedItem {
@@ -49,45 +50,49 @@ function loadVisited(): VisitedItem[] {
 
 function saveVisited(items: VisitedItem[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  window.dispatchEvent(new CustomEvent<VisitedItem[]>(CHANGE_EVENT, { detail: items }));
 }
 
 export function useVisitedItems() {
   const [items, setItems] = useState<VisitedItem[]>(loadVisited);
 
   useEffect(() => {
-    const handler = () => setItems(loadVisited());
-    window.addEventListener("storage", handler);
-    return () => window.removeEventListener("storage", handler);
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEY) setItems(loadVisited());
+    };
+    const handleChange = (event: Event) => {
+      setItems((event as CustomEvent<VisitedItem[]>).detail);
+    };
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener(CHANGE_EVENT, handleChange);
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener(CHANGE_EVENT, handleChange);
+    };
   }, []);
 
   const recordVisit = useCallback(
     (item: Omit<VisitedItem, "timestamp">) => {
-      setItems((prev) => {
-        const filtered = prev.filter(
-          (v) => !(v.type === item.type && v.id === item.id)
-        );
-        const next = [{ ...item, timestamp: Date.now() }, ...filtered].slice(
-          0,
-          MAX_ITEMS
-        );
-        saveVisited(next);
-        return next;
-      });
+      const filtered = loadVisited().filter(
+        (visited) => !(visited.type === item.type && visited.id === item.id)
+      );
+      const next = [{ ...item, timestamp: Date.now() }, ...filtered].slice(0, MAX_ITEMS);
+      saveVisited(next);
+      setItems(next);
     },
     []
   );
 
   const clearVisited = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY);
+    window.dispatchEvent(new CustomEvent<VisitedItem[]>(CHANGE_EVENT, { detail: [] }));
     setItems([]);
   }, []);
 
   const pruneVisitedItems = useCallback((existingIds: ExistingVisitedIds) => {
-    setItems((prev) => {
-      const next = filterExistingVisitedItems(prev, existingIds);
-      saveVisited(next);
-      return next;
-    });
+    const next = filterExistingVisitedItems(loadVisited(), existingIds);
+    saveVisited(next);
+    setItems(next);
   }, []);
 
   return { visitedItems: items, recordVisit, clearVisited, pruneVisitedItems };

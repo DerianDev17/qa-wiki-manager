@@ -110,8 +110,8 @@ export function Layout({ children }: LayoutProps) {
       <div className="flex-1 flex flex-col min-w-0 relative">
         <div className="absolute inset-0 pointer-events-none bg-grid opacity-30" />
         <TopBar />
-        <main className="relative min-w-0 flex-1 overflow-y-auto">
-          <div className="animate-fade-in">
+        <main className="relative min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+          <div className="min-w-0 animate-fade-in">
             {children || <Outlet />}
           </div>
         </main>

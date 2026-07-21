@@ -37,7 +37,7 @@ const APP_CARDS = [
   {
     icon: BarChart3,
     label: "Reportes",
-    description: "Estadísticas y reportes de tiempo",
+    description: "Salud de certificaciones, calidad y esfuerzo",
     href: "/time-reports",
     color: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
   },

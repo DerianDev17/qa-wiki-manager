@@ -1,360 +1,285 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type ElementType } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Activity,
-  Search,
-  ArrowRight,
-  Shield,
-  CheckCircle2,
-  Clock,
   AlertTriangle,
+  ArrowRight,
+  CalendarDays,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  CircleDashed,
+  Clock3,
+  Goal,
+  PauseCircle,
+  Plus,
+  Rocket,
+  Send,
+  ShieldCheck,
+  Target,
 } from "lucide-react";
 import { useGtiStore } from "@/store/gtiStore";
-import { STATUS_LABELS, STATUS_COLORS } from "@/pages/certifications/constants";
+import { buildCertificationPortfolio, type CertificationReportRow } from "@/utils/certificationAnalytics";
+import { buildDashboardInsights } from "@/utils/dashboardInsights";
+import { STATUS_COLORS, STATUS_LABELS } from "@/pages/certifications/constants";
 import { cn } from "@/utils/cn";
-import type { GtiStatusChange } from "@/types";
+import type { GtiCertification } from "@/types";
 
-type FilterGroup = "all" | "recent" | "certifications" | "defects";
+type ViewMode = "projects" | "goals";
+type GoalHealth = "completed" | "on_track" | "at_risk" | "off_track";
 
-function formatTimestamp(ts: string) {
-  const date = new Date(ts);
-  const now = new Date();
-  const diff = now.getTime() - date.getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "Ahora";
-  if (mins < 60) return `Hace ${mins} min`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `Hace ${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `Hace ${days}d`;
-  return new Intl.DateTimeFormat("es-EC", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(date);
-}
-
-function formatDate(ts: string) {
-  return new Intl.DateTimeFormat("es-EC", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(ts));
-}
-
-interface StatusUpdate {
+interface PortfolioGoal {
   id: string;
-  entityType: "certification" | "test-case" | "defect";
-  entityId: number;
-  entityName: string;
-  fromStatus: string;
-  toStatus: string;
-  toStatusLabel: string;
-  toStatusColor: string;
-  changedAt: string;
-  changedBy: string;
-  reason?: string;
+  title: string;
+  description: string;
+  current: number;
+  target: number;
+  health: GoalHealth;
   href: string;
 }
 
-function getStatusLabel(status: string): string {
-  if (STATUS_LABELS[status as keyof typeof STATUS_LABELS]) {
-    return STATUS_LABELS[status as keyof typeof STATUS_LABELS];
-  }
-  const caseLabels: Record<string, string> = {
-    nuevo: "Nuevo",
-    en_proceso: "En proceso",
-    pendiente: "Pendiente",
-    fallido: "Fallido",
-    completo: "Completo",
-    no_aplica: "No aplica",
-    re_testing: "Re-testing",
-    cerrado_con_observacion: "Cerrado con observacion",
-    en_revision: "En revision",
-    resuelto: "Resuelto",
-    cerrado: "Cerrado",
-  };
-  const defectLabels: Record<string, string> = {
-    nuevo: "Nuevo",
-    en_revision: "En revision",
-    pendiente: "Pendiente",
-    resuelto: "Resuelto",
-    cerrado: "Cerrado",
-  };
-  return caseLabels[status] || defectLabels[status] || status;
+const CLOSED_STATUSES = new Set(["certificada", "no_certificada", "cerrada"]);
+
+const HEALTH_STYLES: Record<GoalHealth, { label: string; color: string; bar: string }> = {
+  completed: { label: "Completada", color: "text-blue-700 bg-blue-50 dark:bg-blue-950/40 dark:text-blue-300", bar: "bg-blue-500" },
+  on_track: { label: "Según lo previsto", color: "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300", bar: "bg-emerald-500" },
+  at_risk: { label: "En riesgo", color: "text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300", bar: "bg-amber-500" },
+  off_track: { label: "No según lo previsto", color: "text-rose-700 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-300", bar: "bg-rose-500" },
+};
+
+function goalHealth(current: number, target: number): GoalHealth {
+  if (current >= 100) return "completed";
+  if (current >= target) return "on_track";
+  if (current >= Math.max(0, target - 20)) return "at_risk";
+  return "off_track";
 }
 
-function getStatusColor(status: string): string {
-  if (STATUS_COLORS[status as keyof typeof STATUS_COLORS]) {
-    return STATUS_COLORS[status as keyof typeof STATUS_COLORS];
-  }
-  const caseColors: Record<string, string> = {
-    nuevo: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
-    en_proceso: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
-    pendiente: "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300",
-    fallido: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
-    completo: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
-    no_aplica: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
-    re_testing: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
-    cerrado_con_observacion: "bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-400",
-    en_revision: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300",
-    resuelto: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300",
-    cerrado: "bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-400",
-  };
-  return caseColors[status] || "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400";
+function relativeDate(value: string) {
+  const timestamp = new Date(value).getTime();
+  if (Number.isNaN(timestamp)) return "Sin actualización";
+  const days = Math.max(0, Math.floor((Date.now() - timestamp) / 86400000));
+  if (days === 0) return "Actualizado hoy";
+  if (days === 1) return "Actualizado ayer";
+  if (days < 30) return `Actualizado hace ${days} días`;
+  return new Intl.DateTimeFormat("es-EC", { day: "numeric", month: "short" }).format(new Date(value));
 }
 
-const FILTER_TABS: { id: FilterGroup; label: string }[] = [
-  { id: "all", label: "Todas" },
-  { id: "recent", label: "Recientes" },
-  { id: "certifications", label: "Certificaciones" },
-];
+function periodLabel(mode: ViewMode, offset: number) {
+  const date = new Date();
+  if (mode === "projects") date.setDate(date.getDate() + offset * 7);
+  else date.setMonth(date.getMonth() + offset);
+  if (mode === "goals") return new Intl.DateTimeFormat("es-EC", { month: "long", year: "numeric" }).format(date);
+  if (offset === 0) return "Esta semana";
+  if (offset === -1) return "La semana pasada";
+  if (offset === 1) return "La próxima semana";
+  return new Intl.DateTimeFormat("es-EC", { day: "numeric", month: "long" }).format(date);
+}
+
+function ProgressBar({ value, tone = "bg-blue-500" }: { value: number; tone?: string }) {
+  return (
+    <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-label={`${value}% completado`}>
+      <div className={cn("h-full rounded-full transition-all", tone)} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
+    </div>
+  );
+}
+
+function SummaryCard({ icon: Icon, value, label, detail, tone }: { icon: ElementType; value: number; label: string; detail: string; tone: "green" | "amber" | "rose" | "slate" | "blue" }) {
+  const styles = {
+    green: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 dark:text-emerald-300",
+    amber: "text-amber-600 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300",
+    rose: "text-rose-600 bg-rose-50 dark:bg-rose-950/30 dark:text-rose-300",
+    slate: "text-slate-500 bg-slate-100 dark:bg-slate-800 dark:text-slate-300",
+    blue: "text-blue-600 bg-blue-50 dark:bg-blue-950/30 dark:text-blue-300",
+  }[tone];
+  return (
+    <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex items-start gap-3">
+        <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", styles)}><Icon className="h-4 w-4" /></span>
+        <div className="min-w-0">
+          <p className="text-2xl font-bold tracking-tight text-slate-950 dark:text-white">{value}</p>
+          <p className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-100">{label}</p>
+          <p className="mt-1 text-xs leading-4 text-slate-500 dark:text-slate-400">{detail}</p>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function ProjectRow({ row, certification, onOpen }: { row: CertificationReportRow; certification?: GtiCertification; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="group grid w-full min-w-0 gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-blue-200 hover:shadow-sm sm:grid-cols-[minmax(0,1.2fr)_minmax(150px,0.8fr)_auto] sm:items-center dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-900">
+      <span className="min-w-0">
+        <span className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">{row.code}</span>
+        <span className="mt-1 block truncate text-sm font-semibold text-slate-950 group-hover:text-blue-700 dark:text-white dark:group-hover:text-blue-300">{row.name}</span>
+        <span className="mt-1 block truncate text-xs text-slate-500">{row.tester} · {relativeDate(certification?.updatedAt || "")}</span>
+      </span>
+      <span className="min-w-0">
+        <span className="mb-2 flex items-center justify-between gap-2 text-xs text-slate-500"><span>Ejecución</span><strong className="text-slate-700 dark:text-slate-200">{row.progressPercent}%</strong></span>
+        <ProgressBar value={row.progressPercent} tone={row.riskReasons.length > 0 ? "bg-amber-500" : "bg-emerald-500"} />
+      </span>
+      <span className="flex items-center justify-between gap-2 sm:justify-end">
+        <span className={cn("inline-flex max-w-full rounded-full px-2.5 py-1 text-xs font-medium", STATUS_COLORS[row.status])}>{STATUS_LABELS[row.status]}</span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+      </span>
+    </button>
+  );
+}
+
+function GoalCard({ goal, onOpen }: { goal: PortfolioGoal; onOpen: () => void }) {
+  const style = HEALTH_STYLES[goal.health];
+  return (
+    <button type="button" onClick={onOpen} className="group w-full rounded-xl border border-slate-200 bg-white p-5 text-left transition hover:border-blue-200 hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-900">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-950/40 dark:text-violet-300"><Target className="h-5 w-5" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-slate-950 group-hover:text-blue-700 dark:text-white dark:group-hover:text-blue-300">{goal.title}</span>
+            <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-semibold", style.color)}>{style.label}</span>
+          </span>
+          <span className="mt-1 block text-xs leading-5 text-slate-500 dark:text-slate-400">{goal.description}</span>
+          <span className="mt-4 block"><ProgressBar value={goal.current} tone={style.bar} /></span>
+          <span className="mt-2 flex items-center justify-between text-xs text-slate-500"><span>Actual {goal.current}%</span><span>Meta {goal.target}%</span></span>
+        </span>
+      </div>
+    </button>
+  );
+}
+
+function SideList({ title, items, empty, onOpen }: { title: string; items: CertificationReportRow[]; empty: string; onOpen: (id: number) => void }) {
+  return (
+    <section>
+      <h2 className="text-sm font-semibold text-slate-950 dark:text-white">{title}</h2>
+      <div className="mt-3 space-y-2">
+        {items.length > 0 ? items.slice(0, 4).map((item) => (
+          <button key={item.id} type="button" onClick={() => onOpen(item.id)} className="flex w-full min-w-0 items-center gap-3 rounded-lg p-2 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300"><ShieldCheck className="h-4 w-4" /></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{item.name}</span><span className="mt-0.5 block text-[11px] text-slate-500">{item.code}</span></span>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          </button>
+        )) : <p className="rounded-lg bg-slate-50 px-3 py-4 text-xs leading-5 text-slate-500 dark:bg-slate-950/50 dark:text-slate-400">{empty}</p>}
+      </div>
+    </section>
+  );
+}
 
 export function StatusUpdatesPage() {
   const navigate = useNavigate();
-  const { certifications, testCases, defects } = useGtiStore();
-  const [filter, setFilter] = useState<FilterGroup>("all");
-  const [query, setQuery] = useState("");
+  const certifications = useGtiStore((state) => state.certifications);
+  const testCases = useGtiStore((state) => state.testCases);
+  const defects = useGtiStore((state) => state.defects);
+  const [mode, setMode] = useState<ViewMode>("projects");
+  const [periodOffset, setPeriodOffset] = useState(0);
+  const feedRef = useRef<HTMLDivElement>(null);
 
-  const statusUpdates = useMemo(() => {
-    const all: StatusUpdate[] = [];
+  const portfolio = useMemo(() => buildCertificationPortfolio(certifications, testCases, defects), [certifications, testCases, defects]);
+  const insights = useMemo(() => buildDashboardInsights(portfolio.rows, certifications), [portfolio.rows, certifications]);
+  const certificationById = useMemo(() => new Map(certifications.map((certification) => [certification.id, certification])), [certifications]);
+  const activeRows = insights.activeRows;
+  const overdueRows = activeRows.filter((row) => row.scheduleStatus === "overdue");
+  const atRiskRows = activeRows.filter((row) => row.riskReasons.length > 0 && row.scheduleStatus !== "overdue");
+  const onTrackRows = activeRows.filter((row) => row.riskReasons.length === 0);
+  const noUpdateRows = activeRows.filter((row) => (certificationById.get(row.id)?.historialEstado.length || 0) === 0);
+  const suspendedRows = activeRows.filter((row) => row.status === "suspendida");
+  const completedRows = portfolio.rows.filter((row) => CLOSED_STATUSES.has(row.status));
+  const recentRows = [...portfolio.rows].sort((a, b) => new Date(certificationById.get(b.id)?.createdAt || 0).getTime() - new Date(certificationById.get(a.id)?.createdAt || 0).getTime());
 
-    for (const cert of certifications) {
-      const history = cert.historialEstado || [];
-      for (const change of history) {
-        all.push({
-          id: `cert-${cert.id}-${change.id}`,
-          entityType: "certification",
-          entityId: cert.id,
-          entityName: cert.nombre,
-          fromStatus: change.fromStatus,
-          toStatus: change.toStatus,
-          toStatusLabel: getStatusLabel(change.toStatus),
-          toStatusColor: getStatusColor(change.toStatus),
-          changedAt: change.changedAt,
-          changedBy: change.changedBy,
-          reason: change.reason,
-          href: `/certifications/${cert.id}`,
-        });
-      }
-    }
+  const resolvedDefects = defects.filter((defect) => defect.estado === "cerrado" || defect.estado === "resuelto").length;
+  const defectControl = defects.length > 0 ? Math.round((resolvedDefects / defects.length) * 100) : 100;
+  const scheduleHealth = activeRows.length > 0 ? Math.round((activeRows.filter((row) => row.scheduleStatus !== "overdue").length / activeRows.length) * 100) : 100;
+  const goals: PortfolioGoal[] = [
+    { id: "execution", title: "Ejecución de casos", description: "Completar los casos planificados del portafolio activo.", current: portfolio.summary.executionPercent, target: 85, health: goalHealth(portfolio.summary.executionPercent, 85), href: "/time-reports" },
+    { id: "documentation", title: "Documentación obligatoria", description: "Mantener listos los documentos requeridos para cada certificación.", current: insights.averageDocumentationPercent, target: 95, health: goalHealth(insights.averageDocumentationPercent, 95), href: "/certifications/documentation" },
+    { id: "defects", title: "Control de defectos", description: "Resolver los defectos registrados antes del cierre de certificación.", current: defectControl, target: 90, health: goalHealth(defectControl, 90), href: "/defects" },
+    { id: "schedule", title: "Cumplimiento del plan", description: "Conservar las certificaciones activas dentro de su plazo acordado.", current: scheduleHealth, target: 90, health: goalHealth(scheduleHealth, 90), href: "/time-reports" },
+  ];
+  const highlightedGoals = goals.filter((goal) => goal.health !== "completed");
+  const completedGoals = goals.filter((goal) => goal.health === "completed");
 
-    for (const tc of testCases) {
-      const cert = certifications.find((c) => c.id === tc.certificationId);
-      if (tc.estado !== "nuevo") {
-        all.push({
-          id: `case-active-${tc.id}`,
-          entityType: "test-case",
-          entityId: tc.id,
-          entityName: tc.nombre,
-          fromStatus: "nuevo",
-          toStatus: tc.estado,
-          toStatusLabel: getStatusLabel(tc.estado),
-          toStatusColor: getStatusColor(tc.estado),
-          changedAt: tc.updatedAt || tc.createdAt,
-          changedBy: "",
-          href: `/test-cases/${tc.id}`,
-        });
-      }
-    }
-
-    all.sort(
-      (a, b) =>
-        new Date(b.changedAt).getTime() - new Date(a.changedAt).getTime()
-    );
-
-    return all;
-  }, [certifications, testCases, defects]);
-
-  const filtered = useMemo(() => {
-    let items = statusUpdates;
-    if (filter === "recent") {
-      const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-      items = items.filter((u) => new Date(u.changedAt).getTime() > weekAgo);
-    }
-    if (filter === "certifications") {
-      items = items.filter((u) => u.entityType === "certification");
-    }
-    if (query.trim()) {
-      const q = query.toLowerCase();
-      items = items.filter(
-        (u) =>
-          u.entityName.toLowerCase().includes(q) ||
-          u.toStatusLabel.toLowerCase().includes(q) ||
-          u.fromStatus.toLowerCase().includes(q)
-      );
-    }
-    return items;
-  }, [statusUpdates, filter, query]);
-
-  const grouped = useMemo(() => {
-    const groups: Record<string, StatusUpdate[]> = {};
-    for (const item of filtered) {
-      const date = new Date(item.changedAt);
-      const key = new Intl.DateTimeFormat("es-EC", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      }).format(date);
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(item);
-    }
-    return groups;
-  }, [filtered]);
+  const openProject = (id: number) => navigate(`/certifications/${id}`);
+  const updateTarget = insights.attentionRows[0] || activeRows[0] || portfolio.rows[0];
 
   return (
-    <div className="min-h-full bg-white dark:bg-gray-950">
-      <div className="px-8 pt-8 pb-0 border-b border-gray-200 dark:border-gray-800">
-        <div className="max-w-5xl">
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-            Actualizaciones de estado
-          </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Historial de cambios de estado en certificaciones y casos de prueba
-          </p>
+    <div className="min-h-full bg-slate-50/70 text-slate-950 dark:bg-slate-950 dark:text-white">
+      <header className="border-b border-slate-200 bg-white px-4 pt-5 dark:border-slate-800 dark:bg-slate-900 sm:px-6 lg:px-8">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Actualizaciones de estado</h1>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Avance semanal de certificaciones y metas operativas de QA.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => feedRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"><Clock3 className="h-4 w-4" /> Ponerme al día</button>
+            <button type="button" onClick={() => updateTarget ? openProject(updateTarget.id) : navigate("/certifications/new")} className="inline-flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-3.5 text-sm font-semibold text-white transition hover:bg-blue-700"><Send className="h-4 w-4" /> Escribir actualización</button>
+          </div>
         </div>
-
-        <div className="flex items-center gap-6 mt-6">
-          {FILTER_TABS.map((tab) => {
-            const count =
-              tab.id === "all"
-                ? statusUpdates.length
-                : tab.id === "recent"
-                  ? statusUpdates.filter(
-                      (u) =>
-                        new Date(u.changedAt).getTime() >
-                        Date.now() - 7 * 24 * 60 * 60 * 1000
-                    ).length
-                  : statusUpdates.filter(
-                      (u) => u.entityType === "certification"
-                    ).length;
-            if (tab.id !== "all" && count === 0) return null;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setFilter(tab.id)}
-                className={cn(
-                  "pb-2 text-sm font-medium border-b-2 transition-colors",
-                  filter === tab.id
-                    ? "border-blue-600 text-blue-600"
-                    : "border-transparent text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200"
-                )}
-              >
-                {tab.label}
-                {count > 0 && (
-                  <span className="ml-1.5 text-xs text-gray-400">{count}</span>
-                )}
-              </button>
-            );
-          })}
+        <div role="tablist" aria-label="Vista de actualizaciones" className="mt-5 flex gap-5">
+          {([{"id":"projects","label":"Proyectos"},{"id":"goals","label":"Metas"}] as const).map((tab) => (
+            <button key={tab.id} role="tab" aria-selected={mode === tab.id} type="button" onClick={() => { setMode(tab.id); setPeriodOffset(0); }} className={cn("border-b-2 px-1 pb-3 text-sm font-semibold transition", mode === tab.id ? "border-blue-600 text-blue-600 dark:text-blue-400" : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white")}>{tab.label}</button>
+          ))}
         </div>
-      </div>
+      </header>
 
-      <div className="max-w-5xl px-8 py-6">
-        <label className="relative block w-full max-w-xs">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar por nombre o estado"
-            className="w-full h-10 pl-9 pr-3 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </label>
-
-        <div className="mt-6">
-          {filtered.length > 0 ? (
-            <div className="space-y-8">
-              {Object.entries(grouped).map(([date, items]) => (
-                <div key={date}>
-                  <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
-                    {date}
-                  </h3>
-                  <div className="relative pl-6 border-l-2 border-gray-200 dark:border-gray-800 space-y-3">
-                    {items.map((update) => (
-                      <button
-                        key={update.id}
-                        onClick={() => navigate(update.href)}
-                        className="relative w-full text-left group -ml-6 pl-6 pr-4 py-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-900/70 transition-colors"
-                      >
-                        <div className="absolute left-0 top-4 w-3 h-3 rounded-full border-2 border-white dark:border-gray-950 bg-blue-500 group-hover:bg-blue-600" />
-                        <div className="flex items-start gap-3">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
-                                {update.entityName}
-                              </p>
-                              <span className="text-xs text-gray-400 dark:text-gray-500">
-                                {update.entityType === "certification"
-                                  ? "Certificacion"
-                                  : "Caso de prueba"}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2 mt-1 flex-wrap">
-                              {update.fromStatus && (
-                                <>
-                                  <span
-                                    className={cn(
-                                      "inline-flex items-center px-2 py-0.5 rounded text-xs font-medium",
-                                      getStatusColor(update.fromStatus)
-                                    )}
-                                  >
-                                    {getStatusLabel(update.fromStatus)}
-                                  </span>
-                                  <ArrowRight className="w-3 h-3 text-gray-400 shrink-0" />
-                                </>
-                              )}
-                              <span
-                                className={cn(
-                                  "inline-flex items-center px-2 py-0.5 rounded text-xs font-medium",
-                                  update.toStatusColor
-                                )}
-                              >
-                                {update.toStatusLabel}
-                              </span>
-                            </div>
-                            {update.reason && (
-                              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                                {update.reason}
-                              </p>
-                            )}
-                          </div>
-                          <span className="text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap shrink-0 pt-0.5">
-                            {formatTimestamp(update.changedAt)}
-                          </span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
+      <div className="grid min-w-0 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <main className="min-w-0 px-4 py-6 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-5xl">
+            <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5">
+              <div className="flex items-start gap-3">
+                <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", mode === "projects" ? "bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-300" : "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300")}>{mode === "projects" ? <Rocket className="h-4 w-4" /> : <Goal className="h-4 w-4" />}</span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-sm font-semibold text-slate-950 dark:text-white">{mode === "projects" ? "Resumen semanal del portafolio" : "Metas operativas del equipo QA"}</h2>
+                  <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-300">{mode === "projects" ? "Aquí verás los cambios recientes, riesgos y cierres de las certificaciones que sigue el equipo." : "Estas metas se calculan con la ejecución, documentación, defectos y fechas reales del portafolio."}</p>
+                  <button type="button" onClick={() => navigate(mode === "projects" ? "/certifications/new" : "/time-reports")} className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400">{mode === "projects" ? <><Plus className="h-4 w-4" /> Crear proyecto</> : <><Target className="h-4 w-4" /> Revisar indicadores</>}<ArrowRight className="h-4 w-4" /></button>
                 </div>
-              ))}
+              </div>
+            </section>
+
+            <div className="mt-7 flex items-center justify-between gap-3">
+              <button type="button" onClick={() => setPeriodOffset((value) => value - 1)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800" aria-label="Periodo anterior"><ChevronLeft className="h-4 w-4" /></button>
+              <h2 className="text-center text-xl font-bold capitalize tracking-tight text-slate-950 dark:text-white">{periodLabel(mode, periodOffset)}</h2>
+              <button type="button" onClick={() => setPeriodOffset((value) => value + 1)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800" aria-label="Periodo siguiente"><ChevronRight className="h-4 w-4" /></button>
             </div>
-          ) : (
-            <div className="max-w-lg py-14 text-center border border-dashed border-gray-300 dark:border-gray-800 rounded-lg">
-              <Activity className="w-10 h-10 mx-auto text-gray-300 dark:text-gray-600 mb-3" />
-              <p className="text-sm font-medium text-gray-900 dark:text-white">
-                {statusUpdates.length === 0
-                  ? "No hay actualizaciones de estado"
-                  : "Sin resultados"}
-              </p>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                {statusUpdates.length === 0
-                  ? "Los cambios de estado de certificaciones y casos de prueba apareceran aqui."
-                  : "Intenta con otro filtro o busqueda."}
-              </p>
-              {statusUpdates.length === 0 && (
-                <button
-                  onClick={() => navigate("/certifications")}
-                  className="inline-flex items-center gap-2 mt-4 px-3 py-2 rounded bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
-                >
-                  <Shield className="w-4 h-4" />
-                  Ver certificaciones
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+
+            {mode === "projects" ? (
+              <>
+                <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <SummaryCard icon={CheckCircle2} value={onTrackRows.length} label="Según lo previsto" detail="Sin alertas operativas" tone="green" />
+                  <SummaryCard icon={AlertTriangle} value={atRiskRows.length} label="En riesgo" detail="Requieren seguimiento" tone="amber" />
+                  <SummaryCard icon={CalendarDays} value={overdueRows.length} label="Fuera de plazo" detail="Plan vencido" tone="rose" />
+                  <SummaryCard icon={CircleDashed} value={noUpdateRows.length} label="Sin actualizaciones" detail="Sin historial registrado" tone="slate" />
+                  <SummaryCard icon={PauseCircle} value={suspendedRows.length} label="Suspendidos" detail="En pausa operativa" tone="slate" />
+                  <SummaryCard icon={ShieldCheck} value={completedRows.length} label="Completados" detail="Certificados o cerrados" tone="blue" />
+                </div>
+                <section ref={feedRef} className="mt-8 scroll-mt-4">
+                  <div className="flex items-end justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-950 dark:text-white">Proyectos que sigues</h2><p className="mt-1 text-sm text-slate-500">{activeRows.length} certificaciones activas · ordenadas por atención.</p></div><button type="button" onClick={() => navigate("/certifications")} className="text-sm font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400">Ver todas</button></div>
+                  <div className="mt-4 space-y-3">
+                    {[...insights.attentionRows, ...activeRows.filter((row) => !insights.attentionRows.some((item) => item.id === row.id)), ...completedRows].slice(0, 8).map((row) => <ProjectRow key={row.id} row={row} certification={certificationById.get(row.id)} onOpen={() => openProject(row.id)} />)}
+                    {portfolio.rows.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-12 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900">Todavía no hay certificaciones para mostrar.</p>}
+                  </div>
+                </section>
+              </>
+            ) : (
+              <>
+                <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <SummaryCard icon={CheckCircle2} value={goals.filter((goal) => goal.health === "on_track").length} label="Según lo previsto" detail="Alcanzaron su objetivo" tone="green" />
+                  <SummaryCard icon={AlertTriangle} value={goals.filter((goal) => goal.health === "at_risk").length} label="En riesgo" detail="Cerca del umbral" tone="amber" />
+                  <SummaryCard icon={Target} value={goals.filter((goal) => goal.health === "off_track").length} label="No según lo previsto" detail="Necesitan un plan de acción" tone="rose" />
+                  <SummaryCard icon={CircleDashed} value={0} label="Sin actualizaciones" detail="Todas tienen datos" tone="slate" />
+                  <SummaryCard icon={PauseCircle} value={0} label="Canceladas" detail="Sin metas canceladas" tone="slate" />
+                  <SummaryCard icon={Goal} value={completedGoals.length} label="Completadas" detail="Objetivo al 100%" tone="blue" />
+                </div>
+                <section ref={feedRef} className="mt-8 scroll-mt-4"><h2 className="text-lg font-bold text-slate-950 dark:text-white">Metas del portafolio</h2><p className="mt-1 text-sm text-slate-500">Indicadores calculados con la información actual de QA.</p><div className="mt-4 grid gap-3 lg:grid-cols-2">{goals.map((goal) => <GoalCard key={goal.id} goal={goal} onOpen={() => navigate(goal.href)} />)}</div></section>
+              </>
+            )}
+          </div>
+        </main>
+
+        <aside className="min-w-0 border-t border-slate-200 bg-white px-5 py-6 dark:border-slate-800 dark:bg-slate-900 xl:border-l xl:border-t-0">
+          <div className="sticky top-4 space-y-8">
+            {mode === "projects" ? (
+              <><SideList title="Nuevos proyectos" items={recentRows.filter((row) => !CLOSED_STATUSES.has(row.status))} empty="No hay proyectos nuevos en este periodo." onOpen={openProject} /><SideList title="Proyectos completados" items={completedRows} empty="Ningún proyecto completado en este periodo." onOpen={openProject} /></>
+            ) : (
+              <><section><h2 className="text-sm font-semibold text-slate-950 dark:text-white">Metas destacadas</h2><div className="mt-3 space-y-2">{highlightedGoals.map((goal) => <button key={goal.id} type="button" onClick={() => navigate(goal.href)} className="w-full rounded-lg bg-slate-50 p-3 text-left hover:bg-slate-100 dark:bg-slate-950/50 dark:hover:bg-slate-800"><span className="block text-xs font-semibold text-slate-800 dark:text-slate-100">{goal.title}</span><span className="mt-2 block"><ProgressBar value={goal.current} tone={HEALTH_STYLES[goal.health].bar} /></span><span className="mt-1.5 block text-[11px] text-slate-500">{goal.current}% de {goal.target}%</span></button>)}</div></section><section><h2 className="text-sm font-semibold text-slate-950 dark:text-white">Metas cumplidas</h2><p className="mt-3 rounded-lg bg-slate-50 px-3 py-4 text-xs leading-5 text-slate-500 dark:bg-slate-950/50 dark:text-slate-400">{completedGoals.length > 0 ? `${completedGoals.length} metas alcanzaron el 100%.` : "Ninguna meta completada en este periodo."}</p></section></>
+            )}
+          </div>
+        </aside>
       </div>
     </div>
   );

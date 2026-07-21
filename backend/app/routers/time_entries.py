@@ -163,6 +163,16 @@ def update_time_entry(entry_id: int, data: TimeEntryUpdate, db: Session = Depend
         gti_cert = db.query(GtiCertification).filter(GtiCertification.id == update_data["gti_certification_id"]).first()
         if not gti_cert:
             raise HTTPException(status_code=404, detail="GTI certification not found")
+
+    duration = update_data.get("duration_seconds", entry.duration_seconds)
+    if duration is not None and duration < 0:
+        raise HTTPException(status_code=400, detail="Duration must be positive")
+
+    start_time = update_data.get("start_time", entry.start_time)
+    end_time = update_data.get("end_time", entry.end_time)
+    if start_time is not None and end_time is not None and start_time > end_time:
+        raise HTTPException(status_code=400, detail="start_time must be before end_time")
+
     for key, value in update_data.items():
         setattr(entry, key, value)
 

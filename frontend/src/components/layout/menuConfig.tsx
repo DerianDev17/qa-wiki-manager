@@ -60,7 +60,7 @@ const STATIC_SECTIONS: MenuSectionConfig[] = [
     section: "Time Tracker",
     items: [
       { id: "time-tracker", label: "Time Tracker", icon: <Clock className="w-4 h-4" />, route: "/time-tracker" },
-      { id: "time-reports", label: "Reporte de horas", icon: <BarChart3 className="w-4 h-4" />, route: "/time-reports" },
+      { id: "time-reports", label: "Reportes QA", icon: <BarChart3 className="w-4 h-4" />, route: "/time-reports" },
     ],
   },
 ];

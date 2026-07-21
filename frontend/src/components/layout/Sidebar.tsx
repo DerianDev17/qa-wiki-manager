@@ -13,7 +13,9 @@ import { cn } from "@/utils/cn";
 import { useAppStore } from "@/store/appStore";
 import { getSidebarContext, buildContextConfig, type ContextualSidebarItem } from "./contextualSidebarConfig";
 import { useVisitedItems } from "@/hooks/useVisitedItems";
+import { useFavorites } from "@/hooks/useFavorites";
 import { AppSwitcher } from "./AppSwitcher";
+import { SidebarQuickPanel, type SidebarQuickPanelKind } from "./SidebarQuickPanel";
 
 interface PageTreeItemProps {
   page: any;
@@ -112,6 +114,38 @@ function ContextItem({
   );
 }
 
+function QuickPanelTrigger({
+  item,
+  active,
+  expanded,
+  onToggle,
+}: {
+  item: ContextualSidebarItem;
+  active: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={expanded}
+      aria-controls={`sidebar-${item.id}-panel`}
+      aria-label={item.label}
+      className={cn(
+        "flex w-full items-center gap-3 rounded-r-md border-l-[3px] px-3 py-2 text-left text-sm transition-colors",
+        active || expanded
+          ? "border-l-primary bg-primary/10 text-primary"
+          : "border-l-transparent text-foreground/70 hover:bg-muted/50"
+      )}
+    >
+      <span className={cn("flex h-4 w-4 shrink-0 items-center justify-center", active || expanded ? "text-primary" : "text-muted-foreground")}>{item.icon}</span>
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      <ChevronRight className={cn("h-4 w-4 shrink-0 transition-transform", expanded && "rotate-90")} aria-hidden="true" />
+    </button>
+  );
+}
+
 export function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -126,6 +160,9 @@ export function Sidebar() {
     fetchSpaces,
   } = useAppStore();
   const { visitedItems } = useVisitedItems();
+  const { favorites } = useFavorites();
+  const [quickPanel, setQuickPanel] = useState<SidebarQuickPanelKind | null>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
 
   const fetchedRef = useRef(false);
 
@@ -153,8 +190,33 @@ export function Sidebar() {
   const config = useMemo(() => buildContextConfig(context, spaces, location.pathname, favoriteSpaces), [context, spaces, location.pathname, favoriteSpaces]);
 
   const handleNavigate = () => {
+    setQuickPanel(null);
     if (window.matchMedia("(max-width: 1023px)").matches) setSidebarOpen(false);
   };
+
+  useEffect(() => {
+    setQuickPanel(null);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!sidebarOpen) setQuickPanel(null);
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    if (!quickPanel) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setQuickPanel(null);
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!sidebarRef.current?.contains(event.target as Node)) setQuickPanel(null);
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [quickPanel]);
 
   return (
     <>
@@ -178,7 +240,7 @@ export function Sidebar() {
       )}
 
       {sidebarOpen && (
-        <aside className="fixed inset-y-0 left-0 z-40 flex w-[min(18rem,calc(100vw-3rem))] shrink-0 flex-col border-r border-border bg-card shadow-2xl shadow-slate-950/20 lg:static lg:z-auto lg:w-60 lg:shadow-none">
+        <aside ref={sidebarRef} className="fixed inset-y-0 left-0 z-40 flex w-[min(18rem,calc(100vw-3rem))] shrink-0 flex-col border-r border-border bg-card shadow-2xl shadow-slate-950/20 lg:static lg:z-auto lg:w-60 lg:shadow-none">
       {/* subtle glow on the right edge */}
       <div className="absolute right-0 top-0 bottom-0 w-px bg-gradient-to-b from-primary/30 via-primary/10 to-transparent pointer-events-none" />
 
@@ -211,23 +273,39 @@ export function Sidebar() {
       {config && (
         <div className="flex-1 overflow-y-auto sidebar-scroll">
           {/* Context section title */}
-          <div className="px-3 pt-3 pb-1">
-            <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-[0.08em]">
-              {config.icon}
-              <span>{config.title}</span>
+          {context !== "home" && (
+            <div className="px-3 pt-3 pb-1">
+              <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-[0.08em]">
+                {config.icon}
+                <span>{config.title}</span>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Context items */}
-          <nav className="px-1.5 pb-2 space-y-0.5">
-            {config.items.map((item) => (
-              <ContextItem
-                key={item.id}
-                item={item}
-                active={isActive(item.route)}
-                onNavigate={handleNavigate}
-              />
-            ))}
+          <nav className={cn("px-1.5 pb-2 space-y-0.5", context === "home" && "pt-3")}>
+            {config.items.map((item) => {
+              const panelKind = item.id === "recent" ? "recent" : item.id === "favorites" ? "favorites" : null;
+              if (panelKind) {
+                return (
+                  <QuickPanelTrigger
+                    key={item.id}
+                    item={item}
+                    active={isActive(item.route)}
+                    expanded={quickPanel === panelKind}
+                    onToggle={() => setQuickPanel((current) => current === panelKind ? null : panelKind)}
+                  />
+                );
+              }
+              return (
+                <ContextItem
+                  key={item.id}
+                  item={item}
+                  active={isActive(item.route)}
+                  onNavigate={handleNavigate}
+                />
+              );
+            })}
           </nav>
 
           {/* Space pages sub-tree */}
@@ -292,6 +370,16 @@ export function Sidebar() {
           </p>
         </div>
       )}
+        {quickPanel && (
+          <SidebarQuickPanel
+            key={quickPanel}
+            kind={quickPanel}
+            visitedItems={visitedItems}
+            favorites={favorites}
+            onClose={() => setQuickPanel(null)}
+            onNavigate={handleNavigate}
+          />
+        )}
         </aside>
       )}
     </>

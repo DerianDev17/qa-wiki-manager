@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 
 const STORAGE_KEY = "qa_wiki_favorites";
+const CHANGE_EVENT = "qa-wiki-favorites-changed";
 
 export interface FavoriteItem {
   type: "certification" | "test-case" | "evidence" | "report" | "board" | "template" | "space";
@@ -14,28 +15,46 @@ export interface FavoriteItem {
   createdAt?: number;
 }
 
+function loadFavorites(): FavoriteItem[] {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored ? JSON.parse(stored) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveFavorites(items: FavoriteItem[]) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  window.dispatchEvent(new CustomEvent<FavoriteItem[]>(CHANGE_EVENT, { detail: items }));
+}
+
 export function useFavorites() {
-  const [favorites, setFavorites] = useState<FavoriteItem[]>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [favorites, setFavorites] = useState<FavoriteItem[]>(loadFavorites);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(favorites));
-  }, [favorites]);
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEY) setFavorites(loadFavorites());
+    };
+    const handleChange = (event: Event) => {
+      setFavorites((event as CustomEvent<FavoriteItem[]>).detail);
+    };
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener(CHANGE_EVENT, handleChange);
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener(CHANGE_EVENT, handleChange);
+    };
+  }, []);
 
   const toggleFavorite = useCallback((item: FavoriteItem) => {
-    setFavorites((prev) => {
-      const exists = prev.some((f) => f.type === item.type && f.id === item.id);
-      if (exists) {
-        return prev.filter((f) => !(f.type === item.type && f.id === item.id));
-      }
-      return [item, ...prev];
-    });
+    const current = loadFavorites();
+    const exists = current.some((favorite) => favorite.type === item.type && favorite.id === item.id);
+    const next = exists
+      ? current.filter((favorite) => !(favorite.type === item.type && favorite.id === item.id))
+      : [item, ...current];
+    saveFavorites(next);
+    setFavorites(next);
   }, []);
 
   const isFavorite = useCallback(
@@ -44,11 +63,14 @@ export function useFavorites() {
   );
 
   const clearFavorites = useCallback(() => {
+    saveFavorites([]);
     setFavorites([]);
   }, []);
 
   const removeFavorite = useCallback((type: string, id: number) => {
-    setFavorites((prev) => prev.filter((f) => !(f.type === type && f.id === id)));
+    const next = loadFavorites().filter((favorite) => !(favorite.type === type && favorite.id === id));
+    saveFavorites(next);
+    setFavorites(next);
   }, []);
 
   return { favorites, toggleFavorite, isFavorite, clearFavorites, removeFavorite };

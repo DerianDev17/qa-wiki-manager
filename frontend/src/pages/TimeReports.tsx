@@ -1,1 +1,1 @@
-export { TimeReportsPage } from "@/pages/time/TimeModulePages";
+export { ReportsPage as TimeReportsPage } from "@/pages/reports/ReportsPage";
