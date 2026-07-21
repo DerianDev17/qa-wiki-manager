@@ -359,6 +359,7 @@ export interface GtiCertification {
   administradorQA: string;
   testerQA: string;
   testerQaId?: number | null;
+  testerQaIds?: number[];
   estado: GtiCertificationStatus;
   prioridad: TaskPriority;
   fechaSolicitud: string;

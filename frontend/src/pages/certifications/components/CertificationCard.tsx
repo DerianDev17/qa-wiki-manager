@@ -5,6 +5,7 @@ import { StatusBadge } from "./StatusBadge";
 import { formatDate } from "../helpers";
 import { useGtiStore } from "@/store/gtiStore";
 import type { GtiCertification } from "@/types";
+import { getCertificationTesterNames } from "@/utils/testerAssignments";
 
 interface CertificationCardProps {
   cert: GtiCertification;
@@ -13,6 +14,7 @@ interface CertificationCardProps {
 export const CertificationCard = memo(function CertificationCard({ cert }: CertificationCardProps) {
   const navigate = useNavigate();
   const testCases = useGtiStore((s) => s.testCases);
+  const testerNames = getCertificationTesterNames(cert);
 
   const cardStats = useMemo(() => {
     const cases = testCases.filter((tc) => tc.certificationId === cert.id);
@@ -44,7 +46,7 @@ export const CertificationCard = memo(function CertificationCard({ cert }: Certi
           </div>
           <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{cert.nombre}</p>
           <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 dark:text-gray-400">
-            <span>Tester: {cert.testerQA || "Sin asignar"}</span>
+            <span>Testers: {testerNames.join(", ") || "Sin asignar"}</span>
             <span>Plan: {formatDate(cert.fechaPlanInicio)} - {formatDate(cert.fechaPlanFin)}</span>
           </div>
         </div>

@@ -474,10 +474,10 @@ export const api = {
       request<GtiCertification>("/gti/certifications", { method: "POST", body: JSON.stringify(data) }),
     updateCertification: (id: number, data: any) =>
       request<GtiCertification>(`/gti/certifications/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-    assignTester: (id: number, testerUserId: number) =>
+    assignTesters: (id: number, testerUserIds: number[]) =>
       request<GtiCertification>(`/gti/certifications/${id}/assign-tester`, {
         method: "POST",
-        body: JSON.stringify({ tester_user_id: testerUserId }),
+        body: JSON.stringify({ tester_user_ids: testerUserIds }),
       }),
     deleteCertification: (id: number) =>
       request<void>(`/gti/certifications/${id}`, { method: "DELETE" }),

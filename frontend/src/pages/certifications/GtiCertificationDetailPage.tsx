@@ -26,6 +26,7 @@ import { ResumeModal } from "./modals/ResumeModal";
 import { AssignTesterModal } from "./modals/AssignTesterModal";
 import { LessonModal } from "./modals/LessonModal";
 import { evaluateCertificationClosure, isClosurePhase, type GtiClosureOutcome } from "@/utils/certificationClosure";
+import { getCertificationTesterNames } from "@/utils/testerAssignments";
 import type { GtiAssignableTester, GtiCertificationStatus, GtiSuspensionRecord } from "@/types";
 
 const FINAL_CERT_STATUSES = new Set<GtiCertificationStatus>(["certificada", "no_certificada", "cerrada"]);
@@ -52,7 +53,7 @@ export function GtiCertificationDetailPage() {
   const gtiCert = useGtiStore((s) => s.certifications.find((c) => c.id === id));
   const loadFromApi = useGtiStore((s) => s.loadFromApi);
   const updateCertStatus = useGtiStore((s) => s.updateCertStatus);
-  const assignTester = useGtiStore((s) => s.assignTester);
+  const assignTesters = useGtiStore((s) => s.assignTesters);
   const closeCertification = useGtiStore((s) => s.closeCertification);
   const addSuspension = useGtiStore((s) => s.addSuspension);
   const resumeCert = useGtiStore((s) => s.resumeCertification);
@@ -163,6 +164,7 @@ export function GtiCertificationDetailPage() {
   const docCompletados = cert.documentacion.filter((d) => d.completed).length;
   const docTotal = cert.documentacion.length;
   const defectClosed = defects.length > 0 ? Math.min(100, defects.filter(d => d.estado === "cerrado").length / defects.length * 100) : 0;
+  const testerNames = getCertificationTesterNames(cert);
 
   const handleStatusChange = (newStatus: GtiCertificationStatus) => {
     updateCertStatus(id, newStatus);
@@ -213,14 +215,18 @@ export function GtiCertificationDetailPage() {
     void loadAssignableTesters();
   };
 
-  const handleAssignTester = async (testerUserId: number) => {
-    await assignTester(id, testerUserId);
-    const selected = assignableTesters.find((tester) => tester.id === testerUserId);
+  const handleAssignTesters = async (testerUserIds: number[]) => {
+    await assignTesters(id, testerUserIds);
+    const selectedNames = assignableTesters
+      .filter((tester) => testerUserIds.includes(tester.id))
+      .map((tester) => tester.nombre);
     setShowAssignModal(false);
     addToast(
       "success",
-      "Certificación asignada",
-      selected ? `${selected.nombre} quedó como Tester QA responsable.` : "La asignación se guardó correctamente.",
+      "Equipo asignado",
+      selectedNames.length > 0
+        ? `${selectedNames.join(", ")} ${selectedNames.length === 1 ? "quedó asignado" : "quedaron asignados"}.`
+        : "La asignación se guardó correctamente.",
     );
   };
 
@@ -321,17 +327,23 @@ export function GtiCertificationDetailPage() {
         <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-3">
           <p className="text-xs text-gray-500 dark:text-gray-400">Tester QA</p>
           <div className="mt-0.5 flex min-w-0 items-center justify-between gap-2">
-            <p className="truncate text-sm font-medium text-gray-900 dark:text-white">
-              {cert.testerQA || "Sin asignar"}
-            </p>
+            <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+              {testerNames.length > 0 ? testerNames.map((name) => (
+                <span key={name} className="rounded-md bg-blue-50 px-1.5 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
+                  {name}
+                </span>
+              )) : (
+                <span className="text-sm font-medium text-gray-900 dark:text-white">Sin asignar</span>
+              )}
+            </div>
             {canAssignTester && !FINAL_CERT_STATUSES.has(cert.estado) && (
               <button
                 type="button"
                 onClick={openAssignTesterModal}
-                title={cert.testerQA ? "Reasignar solo si cambia la responsabilidad" : "Asignar responsable"}
+                title={testerNames.length > 0 ? "Editar el equipo QA responsable" : "Asignar responsables"}
                 className="shrink-0 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
               >
-                {cert.testerQA ? "Reasignar" : "Asignar"}
+                {testerNames.length > 0 ? "Editar" : "Asignar"}
               </button>
             )}
           </div>
@@ -421,11 +433,11 @@ export function GtiCertificationDetailPage() {
       {showAssignModal && (
         <AssignTesterModal
           testers={assignableTesters}
-          currentTesterId={cert.testerQaId}
+          currentTesterIds={cert.testerQaIds ?? (cert.testerQaId != null ? [cert.testerQaId] : [])}
           loading={assignTestersLoading}
           loadError={assignTestersError}
           onRetry={loadAssignableTesters}
-          onAssign={handleAssignTester}
+          onAssign={handleAssignTesters}
           onClose={() => setShowAssignModal(false)}
         />
       )}
