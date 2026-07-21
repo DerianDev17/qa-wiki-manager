@@ -56,6 +56,7 @@ function certToApi(cert: GtiCertificationPayload): Record<string, unknown> {
     responsable_funcional: cert.responsableFuncional,
     administrador_qa: cert.administradorQA,
     tester_qa: cert.testerQA,
+    tester_qa_id: cert.testerQaId,
     estado: cert.estado,
     prioridad: cert.prioridad,
     fecha_solicitud: cert.fechaSolicitud,
@@ -255,6 +256,7 @@ interface GtiState {
   createCertification(data: Omit<GtiCertification, "id" | "createdAt" | "updatedAt">): Promise<GtiCertification>;
   updateCertStatus(id: number, estado: GtiCertificationStatus): Promise<void>;
   updateCert(id: number, data: Partial<GtiCertification>): Promise<void>;
+  assignTester(id: number, testerUserId: number): Promise<void>;
   closeCertification(id: number, data: { outcome: GtiClosureOutcome; observation: string; closedBy?: string }): Promise<void>;
   getCertification(id: number): GtiCertification | undefined;
   getCertsBySpace(spaceId: number): GtiCertification[];
@@ -345,6 +347,13 @@ export const useGtiStore = create<GtiState>((set, get) => ({
 
   async updateCert(id, data) {
     const updated = await api.gti.updateCertification(id, certToApi(data));
+    set((s) => ({
+      certifications: migrateCertFields(s.certifications.map((c) => (c.id === id ? updated : c))),
+    }));
+  },
+
+  async assignTester(id, testerUserId) {
+    const updated = await api.gti.assignTester(id, testerUserId);
     set((s) => ({
       certifications: migrateCertFields(s.certifications.map((c) => (c.id === id ? updated : c))),
     }));

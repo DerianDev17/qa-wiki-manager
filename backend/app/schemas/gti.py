@@ -101,6 +101,7 @@ class GtiCertificationBase(BaseModel):
     responsable_funcional: str = ""
     administrador_qa: str = ""
     tester_qa: str = ""
+    tester_qa_id: Optional[int] = None
     estado: CERT_STATES = "nueva_solicitud"
     prioridad: CERT_PRIORIDADES = "media"
     fecha_solicitud: str = ""

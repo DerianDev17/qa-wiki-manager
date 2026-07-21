@@ -1,4 +1,4 @@
-import { CheckCircle2, AlertTriangle, Upload } from "lucide-react";
+import { CheckCircle2, AlertTriangle, Layers3, Upload } from "lucide-react";
 import type { ParseResult, PreviewStats } from "@/utils/excelParser";
 import type { GtiExcelImportRow } from "@/types";
 
@@ -39,14 +39,32 @@ export function PreviewStep({
           <div className="text-lg font-bold text-green-600">{filteredStats.valid}</div>
           <div className="text-[10px] text-gray-500">Casos válidos</div>
         </div>
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-center dark:border-indigo-900/70 dark:bg-indigo-950/30">
+          <div className="text-lg font-bold text-indigo-600 dark:text-indigo-400">{filteredStats.sharedIdentifiers}</div>
+          <div className="text-[10px] text-indigo-700/70 dark:text-indigo-300/70">IDs entre hojas</div>
+        </div>
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-3 text-center">
           <div className="text-lg font-bold text-red-600">{filteredStats.errors}</div>
           <div className="text-[10px] text-gray-500">Casos con errores</div>
         </div>
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-3 text-center">
           <div className="text-lg font-bold text-orange-600">{filteredStats.duplicates}</div>
-          <div className="text-[10px] text-gray-500">Casos duplicados</div>
+          <div className="text-[10px] text-gray-500">Duplicados reales</div>
         </div>
+      </div>
+
+      <div className="flex items-start gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-sm text-indigo-950 dark:border-indigo-900/70 dark:bg-indigo-950/30 dark:text-indigo-100">
+        <Layers3 className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+        <p>
+          <span className="font-semibold">La validación se realiza por hoja.</span>{" "}
+          El mismo identificador se acepta en flujos diferentes; solo se bloquea cuando se repite dentro de la misma hoja
+          o cuando esa combinación ya existe en la certificación.
+          {filteredStats.sharedIdentifiers > 0 && (
+            <span className="ml-1 font-semibold">
+              {filteredStats.sharedIdentifiers} ID(s) compartidos fueron aceptados.
+            </span>
+          )}
+        </p>
       </div>
 
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden">
@@ -81,6 +99,7 @@ export function PreviewStep({
                 <th className="text-left px-3 py-2 text-[10px] font-medium text-gray-500 uppercase">Hoja</th>
                 <th className="text-left px-3 py-2 text-[10px] font-medium text-gray-500 uppercase">#</th>
                 <th className="text-left px-3 py-2 text-[10px] font-medium text-gray-500 uppercase">Identificador</th>
+                <th className="text-left px-3 py-2 text-[10px] font-medium text-gray-500 uppercase">Validación</th>
                 <th className="text-left px-3 py-2 text-[10px] font-medium text-gray-500 uppercase">Tipo</th>
                 <th className="text-left px-3 py-2 text-[10px] font-medium text-gray-500 uppercase">Origen Trx.</th>
                 <th className="text-left px-3 py-2 text-[10px] font-medium text-gray-500 uppercase">Nombre</th>
@@ -93,7 +112,6 @@ export function PreviewStep({
                 <th className="text-left px-3 py-2 text-[10px] font-medium text-gray-500 uppercase">IP origen</th>
                 <th className="text-left px-3 py-2 text-[10px] font-medium text-gray-500 uppercase">IP destino</th>
                 <th className="text-left px-3 py-2 text-[10px] font-medium text-gray-500 uppercase">Puerto</th>
-                <th className="text-left px-3 py-2 text-[10px] font-medium text-gray-500 uppercase">Validación</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -102,6 +120,19 @@ export function PreviewStep({
                   <td className="px-3 py-2 text-[10px] text-gray-500 font-medium">{r.hoja}</td>
                   <td className="px-3 py-2 text-[10px] text-gray-400">{r.rowIndex}</td>
                   <td className="px-3 py-2 font-mono text-[11px] text-gray-900 dark:text-white whitespace-nowrap">{r.data.identificador || "—"}</td>
+                  <td className="px-3 py-2">
+                    {r.errors.length > 0 ? (
+                      <div className="flex max-w-[240px] flex-col gap-0.5">
+                        {r.errors.map((err, i) => (
+                          <span key={i} className="text-[10px] leading-tight text-red-600 dark:text-red-400">⚠ {err}</span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-medium text-green-600 dark:text-green-400">
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Válido
+                      </span>
+                    )}
+                  </td>
                   <td className="px-3 py-2 text-[11px] text-gray-600 dark:text-gray-400">{r.data.tipoPrueba || "—"}</td>
                   <td className="px-3 py-2 text-[11px] text-gray-600 dark:text-gray-400">{r.data.origenTransaccion || "—"}</td>
                   <td className="px-3 py-2 text-[11px] text-gray-900 dark:text-white max-w-[180px] truncate" title={r.data.nombre}>{r.data.nombre || "—"}</td>
@@ -116,17 +147,6 @@ export function PreviewStep({
                   <td className="px-3 py-2 text-[11px] font-mono text-gray-600 dark:text-gray-400">{r.data.ipOrigen || "—"}</td>
                   <td className="px-3 py-2 text-[11px] font-mono text-gray-600 dark:text-gray-400">{r.data.ipDestino || "—"}</td>
                   <td className="px-3 py-2 text-[11px] font-mono text-gray-600 dark:text-gray-400">{r.data.puerto || "—"}</td>
-                  <td className="px-3 py-2">
-                    {r.errors.length > 0 ? (
-                      <div className="flex flex-col gap-0.5 max-w-[200px]">
-                        {r.errors.map((err, i) => (
-                          <span key={i} className="text-[10px] text-red-500 leading-tight">⚠ {err}</span>
-                        ))}
-                      </div>
-                    ) : (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-green-500" />
-                    )}
-                  </td>
                 </tr>
               ))}
             </tbody>

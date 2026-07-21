@@ -22,6 +22,11 @@ export interface PreviewRow {
   valid: boolean;
 }
 
+export interface ExistingTestCaseReference {
+  identificador: string;
+  hoja?: string | null;
+}
+
 export interface PreviewStats {
   totalSheets: number;
   importableSheets: number;
@@ -31,6 +36,7 @@ export interface PreviewStats {
   valid: number;
   errors: number;
   duplicates: number;
+  sharedIdentifiers: number;
 }
 
 export interface ImportableCase {

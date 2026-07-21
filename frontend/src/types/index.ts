@@ -358,6 +358,7 @@ export interface GtiCertification {
   responsableFuncional: string;
   administradorQA: string;
   testerQA: string;
+  testerQaId?: number | null;
   estado: GtiCertificationStatus;
   prioridad: TaskPriority;
   fechaSolicitud: string;
@@ -374,6 +375,15 @@ export interface GtiCertification {
   testerQaList?: string[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface GtiAssignableTester {
+  id: number;
+  username: string;
+  nombre: string;
+  email: string;
+  rol: GtiRole;
+  isSelf: boolean;
 }
 
 export interface GtiLessonLearned {

@@ -83,7 +83,7 @@ def test_resolved_defect_requires_solution_details(client, test_db):
     assert "detalle de solucion" in response.json()["detail"]
 
 
-def test_entity_certification_does_not_manage_defects(client, test_db):
+def test_entity_certification_manages_defects_by_default(client, test_db):
     cert = _create_cert(test_db, tipo="solicitud_entidad")
 
     response = client.post(
@@ -95,8 +95,9 @@ def test_entity_certification_does_not_manage_defects(client, test_db):
         },
     )
 
-    assert response.status_code == 400
-    assert "Entidades Participantes" in response.json()["detail"]
+    assert response.status_code == 201
+    assert response.json()["certificationId"] == cert.id
+    assert response.json()["estado"] == "nuevo"
 
 
 def test_valid_defect_process_transitions(client, test_db):

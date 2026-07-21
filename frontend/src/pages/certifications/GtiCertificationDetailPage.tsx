@@ -6,6 +6,8 @@ import {
 } from "lucide-react";
 import { useGtiStore } from "@/store/gtiStore";
 import { useAuth } from "@/context/AuthContext";
+import { useToast } from "@/components/ui/Toast";
+import { api, type DownloadedFile } from "@/services/api";
 import { CERT_TYPES, STATUS_PHASE } from "./constants";
 import { getNextStatuses, getReopenStatuses, formatDate } from "./helpers";
 import { StatusBadge } from "./components/StatusBadge";
@@ -24,13 +26,14 @@ import { ResumeModal } from "./modals/ResumeModal";
 import { AssignTesterModal } from "./modals/AssignTesterModal";
 import { LessonModal } from "./modals/LessonModal";
 import { evaluateCertificationClosure, isClosurePhase, type GtiClosureOutcome } from "@/utils/certificationClosure";
-import type { GtiCertificationStatus, GtiSuspensionRecord } from "@/types";
+import type { GtiAssignableTester, GtiCertificationStatus, GtiSuspensionRecord } from "@/types";
 
 const FINAL_CERT_STATUSES = new Set<GtiCertificationStatus>(["certificada", "no_certificada", "cerrada"]);
 
 export function GtiCertificationDetailPage() {
   const { certId } = useParams();
   const navigate = useNavigate();
+  const { addToast } = useToast();
   const id = Number(certId);
 
   if (isNaN(id) || id <= 0) {
@@ -49,7 +52,7 @@ export function GtiCertificationDetailPage() {
   const gtiCert = useGtiStore((s) => s.certifications.find((c) => c.id === id));
   const loadFromApi = useGtiStore((s) => s.loadFromApi);
   const updateCertStatus = useGtiStore((s) => s.updateCertStatus);
-  const updateCert = useGtiStore((s) => s.updateCert);
+  const assignTester = useGtiStore((s) => s.assignTester);
   const closeCertification = useGtiStore((s) => s.closeCertification);
   const addSuspension = useGtiStore((s) => s.addSuspension);
   const resumeCert = useGtiStore((s) => s.resumeCertification);
@@ -71,6 +74,9 @@ export function GtiCertificationDetailPage() {
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [closeError, setCloseError] = useState("");
+  const [assignableTesters, setAssignableTesters] = useState<GtiAssignableTester[]>([]);
+  const [assignTestersLoading, setAssignTestersLoading] = useState(false);
+  const [assignTestersError, setAssignTestersError] = useState("");
   // Loading from API
   if (!cert && loadingApi) {
     return (
@@ -148,6 +154,7 @@ export function GtiCertificationDetailPage() {
   const totalCasos = testCases.length;
   const closureReadiness = evaluateCertificationClosure(cert, testCases, defects);
   const canManageClosure = hasPermission("cert:close");
+  const canAssignTester = hasPermission("cert:assign-tester");
   const nextStatuses = FINAL_CERT_STATUSES.has(cert.estado) && canManageClosure
     ? getReopenStatuses(cert.estado)
     : getNextStatuses(cert.estado).filter((status) => !FINAL_CERT_STATUSES.has(status));
@@ -187,21 +194,69 @@ export function GtiCertificationDetailPage() {
     setShowLessonModal(false);
   };
 
-  const handleAssignTester = (testerName: string) => {
-    updateCert(id, { testerQA: testerName });
-    updateCertStatus(id, "tester_qa_asignado");
+  const loadAssignableTesters = async () => {
+    try {
+      setAssignTestersLoading(true);
+      setAssignTestersError("");
+      setAssignableTesters(await api.gti.getAssignableTesters());
+    } catch (error) {
+      setAssignTestersError(
+        error instanceof Error ? error.message : "No se pudieron cargar los Testers QA.",
+      );
+    } finally {
+      setAssignTestersLoading(false);
+    }
+  };
+
+  const openAssignTesterModal = () => {
+    setShowAssignModal(true);
+    void loadAssignableTesters();
+  };
+
+  const handleAssignTester = async (testerUserId: number) => {
+    await assignTester(id, testerUserId);
+    const selected = assignableTesters.find((tester) => tester.id === testerUserId);
     setShowAssignModal(false);
+    addToast(
+      "success",
+      "Certificación asignada",
+      selected ? `${selected.nombre} quedó como Tester QA responsable.` : "La asignación se guardó correctamente.",
+    );
+  };
+
+  const exportCertificationPackage = async () => {
+    const downloaded = await api.gti.exportCertificationPackage(id);
+    downloadInBrowser(downloaded);
   };
 
   const handleCloseCertification = async (data: {
     outcome: GtiClosureOutcome;
     observation: string;
     closedBy: string;
+    exportPackage: boolean;
   }) => {
     try {
       setCloseError("");
-      await closeCertification(id, data);
+      const { exportPackage, ...closeData } = data;
+      await closeCertification(id, closeData);
       setShowCloseModal(false);
+
+      if (exportPackage) {
+        try {
+          await exportCertificationPackage();
+          addToast(
+            "success",
+            "Expediente exportado",
+            "La certificación se cerró y la carpeta ZIP comenzó a descargarse.",
+          );
+        } catch (exportError) {
+          addToast(
+            "warning",
+            "Certificación cerrada; exportación pendiente",
+            exportError instanceof Error ? exportError.message : "No se pudo descargar el expediente.",
+          );
+        }
+      }
     } catch (error) {
       setCloseError(error instanceof Error ? error.message : "No se pudo cerrar la certificacion.");
     }
@@ -265,9 +320,21 @@ export function GtiCertificationDetailPage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
         <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-3">
           <p className="text-xs text-gray-500 dark:text-gray-400">Tester QA</p>
-          <p className="text-sm font-medium text-gray-900 dark:text-white">{cert.testerQA || (
-            <button onClick={() => setShowAssignModal(true)} className="text-blue-600 hover:underline">Asignar</button>
-          )}</p>
+          <div className="mt-0.5 flex min-w-0 items-center justify-between gap-2">
+            <p className="truncate text-sm font-medium text-gray-900 dark:text-white">
+              {cert.testerQA || "Sin asignar"}
+            </p>
+            {canAssignTester && !FINAL_CERT_STATUSES.has(cert.estado) && (
+              <button
+                type="button"
+                onClick={openAssignTesterModal}
+                title={cert.testerQA ? "Reasignar solo si cambia la responsabilidad" : "Asignar responsable"}
+                className="shrink-0 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+              >
+                {cert.testerQA ? "Reasignar" : "Asignar"}
+              </button>
+            )}
+          </div>
         </div>
         <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-3">
           <p className="text-xs text-gray-500 dark:text-gray-400">Tipo</p>
@@ -341,6 +408,7 @@ export function GtiCertificationDetailPage() {
           currentUserName={user?.nombre || "Sistema"}
           error={closeError}
           onConfirm={handleCloseCertification}
+          onExport={exportCertificationPackage}
           onClose={() => setShowCloseModal(false)}
         />
       )}
@@ -351,12 +419,31 @@ export function GtiCertificationDetailPage() {
         <ResumeModal onResume={handleResume} onClose={() => setShowResumeModal(false)} />
       )}
       {showAssignModal && (
-        <AssignTesterModal onAssign={handleAssignTester} onClose={() => setShowAssignModal(false)} />
+        <AssignTesterModal
+          testers={assignableTesters}
+          currentTesterId={cert.testerQaId}
+          loading={assignTestersLoading}
+          loadError={assignTestersError}
+          onRetry={loadAssignableTesters}
+          onAssign={handleAssignTester}
+          onClose={() => setShowAssignModal(false)}
+        />
       )}
       {showLessonModal && (
         <LessonModal onAddLesson={handleAddLesson} onClose={() => setShowLessonModal(false)} />
       )}
     </div>
   );
+}
+
+function downloadInBrowser(file: DownloadedFile) {
+  const url = URL.createObjectURL(file.blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 

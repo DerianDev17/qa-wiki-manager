@@ -3,10 +3,11 @@ import { E2E_BACKEND_URL, E2E_FRONTEND_URL, E2E_SECRET_KEY } from './tests/e2e/c
 
 export default defineConfig({
   testDir: './tests/e2e',
-  fullyParallel: true,
+  // The suite shares one FastAPI/SQLite server, so serial execution avoids startup contention.
+  fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  workers: 1,
   reporter: 'html',
   use: {
     baseURL: E2E_FRONTEND_URL,

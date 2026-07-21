@@ -5,7 +5,8 @@ from typing import Any, Iterable
 from uuid import uuid4
 
 from docx import Document
-from docx.shared import Inches
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Inches, Pt
 
 from app.config import settings
 from app.models import GtiCertification, GtiTestCase
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
 FINAL_CERTIFICATION_STATUSES = {"certificada", "no_certificada", "cerrada"}
 SUPPORTED_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".gif"}
 SUPPORTED_EVIDENCE_SUFFIXES = SUPPORTED_IMAGE_SUFFIXES | {".docx", ".doc", ".pdf", ".xlsx", ".xls", ".txt"}
+PROJECT_TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "assets" / "plantilla.docx"
 
 
 def normalize_match_key(value: str) -> str:
@@ -137,6 +139,8 @@ def _get_template_path(template_path: str | Path | None) -> Path | None:
     default_path = settings.ASSETS_DIR / "plantilla.docx"
     if default_path.exists():
         return default_path
+    if PROJECT_TEMPLATE_PATH.exists():
+        return PROJECT_TEMPLATE_PATH
     return None
 
 
@@ -148,6 +152,68 @@ def _apply_replacements(doc: Document, replacements: dict[str, str]) -> None:
             for cell in row.cells:
                 for paragraph in cell.paragraphs:
                     replace_tokens_with_runs(paragraph, replacements)
+
+
+def _find_labeled_cell(doc: Document, label: str):
+    normalized_label = normalize_match_key(label)
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                first_text = cell.paragraphs[0].text if cell.paragraphs else ""
+                if normalize_match_key(first_text).startswith(normalized_label):
+                    return cell
+    return None
+
+
+def _available_cell_paragraph(cell):
+    for paragraph in cell.paragraphs[1:]:
+        has_drawing = bool(paragraph._p.xpath(".//w:drawing | .//w:pict | .//w:object"))
+        if not paragraph.text.strip() and not has_drawing:
+            return paragraph
+    return cell.add_paragraph()
+
+
+def _append_cell_text(cell, value: str, *, font_name: str = "Arial", font_size: int = 9) -> None:
+    if not value or value in cell.text:
+        return
+    paragraph = _available_cell_paragraph(cell)
+    run = paragraph.add_run(value)
+    run.font.name = font_name
+    run.font.size = Pt(font_size)
+
+
+def _populate_template_case_slots(
+    doc: Document,
+    case: GtiTestCase,
+    evidence_files: list[Path],
+) -> bool:
+    description_cell = _find_labeled_cell(doc, "Descripción de Casos de Prueba")
+    request_cell = _find_labeled_cell(doc, "REQ XML")
+    response_cell = _find_labeled_cell(doc, "RESP XML")
+    observations_cell = _find_labeled_cell(doc, "Observaciones")
+    image_cell = _find_labeled_cell(doc, "imagen de Prueba")
+
+    if description_cell:
+        _append_cell_text(description_cell, case.nombre or "", font_size=10)
+    if request_cell:
+        _append_cell_text(request_cell, case.request or "", font_name="Consolas", font_size=8)
+    if response_cell:
+        _append_cell_text(response_cell, case.response or "", font_name="Consolas", font_size=8)
+    if observations_cell:
+        _append_cell_text(observations_cell, case.observaciones or "", font_size=9)
+
+    if not image_cell:
+        return False
+
+    image_files = [path for path in evidence_files if path.suffix.lower() in SUPPORTED_IMAGE_SUFFIXES]
+    for image_path in image_files:
+        try:
+            paragraph = _available_cell_paragraph(image_cell)
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            paragraph.add_run().add_picture(str(image_path), width=Inches(4.8))
+        except Exception as exc:
+            logger.warning("Could not add evidence image %s to template slot: %s", image_path, exc)
+    return True
 
 
 def _append_image_evidence(doc: Document, evidence_files: list[Path]) -> None:
@@ -181,6 +247,8 @@ def generate_case_document(
     output_dir: str | Path,
     template_path: str | Path | None = None,
     evidence_files: list[Path] | None = None,
+    registered_evidence: list[str] | None = None,
+    filename_stem: str | None = None,
 ) -> Path:
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
@@ -212,10 +280,13 @@ def generate_case_document(
     _apply_replacements(doc, replacements)
 
     files = evidence_files or []
-    _append_image_evidence(doc, files)
-    _append_evidence_references(doc, files, _case_registered_evidence(case))
+    images_handled_by_template = _populate_template_case_slots(doc, case, files)
+    if not images_handled_by_template:
+        _append_image_evidence(doc, files)
+    references = _case_registered_evidence(case) if registered_evidence is None else registered_evidence
+    _append_evidence_references(doc, files, references)
 
-    filename = sanitize_filename(case.identificador or f"caso-{case.id}") + ".docx"
+    filename = sanitize_filename(filename_stem or case.identificador or f"caso-{case.id}") + ".docx"
     path = output / filename
     doc.save(path)
     return path
@@ -269,7 +340,8 @@ def generate_documentation_package(
 
     zip_path = None
     if generated_files:
-        zip_name = sanitize_filename(f"{cert.codigo_requerimiento or cert.nombre}_evidencias.zip")
+        certification_name = (cert.nombre or "").strip() or cert.codigo_requerimiento or str(cert.id)
+        zip_name = sanitize_filename(f"{certification_name}_evidencias.zip")
         zip_path = base_dir / zip_name
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as package:
             for item in generated_files:

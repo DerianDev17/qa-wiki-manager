@@ -289,6 +289,7 @@ class GtiCertification(Base):
     responsable_funcional = Column(String(255), default="")
     administrador_qa = Column(String(255), default="")
     tester_qa = Column(String(255), default="")
+    tester_qa_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     estado = Column(String(50), default=GtiCertificationStatus.NUEVA_SOLICITUD.value)
     prioridad = Column(String(20), default=TaskPriority.MEDIUM.value)
     fecha_solicitud = Column(String(30), default="")

@@ -1,4 +1,12 @@
-export type { ColumnMapping, ImportableCase, ParseResult, PreviewRow, PreviewStats, SheetData } from "./types";
+export type {
+  ColumnMapping,
+  ExistingTestCaseReference,
+  ImportableCase,
+  ParseResult,
+  PreviewRow,
+  PreviewStats,
+  SheetData,
+} from "./types";
 
 export { normalizeText, removeAccents } from "./normalize";
 export { findHeaderRow } from "./headerDetection";

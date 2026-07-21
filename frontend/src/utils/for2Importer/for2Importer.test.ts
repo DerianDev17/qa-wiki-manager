@@ -153,4 +153,100 @@ describe("FOR-2 importer", () => {
       tipoPrueba: "Funcional",
     });
   });
+
+  it("allows the same identifier in different sheets", () => {
+    const acquiringSheet = parseWorksheetData("ATM RTC ADQ", [
+      headers,
+      ["CP-ATM-RTC-001", "Consulta adquirente", "Desc", "Ok", "Funcional", "Nuevo"],
+    ]);
+    const authorizerSheet = parseWorksheetData("ATM RTC AUTH", [
+      headers,
+      ["CP-ATM-RTC-001", "Consulta autorizador", "Desc", "Ok", "Funcional", "Nuevo"],
+    ]);
+
+    const { preview } = buildInitialPreview([acquiringSheet!, authorizerSheet!], []);
+
+    expect(preview?.stats).toMatchObject({ valid: 2, errors: 0, duplicates: 0 });
+    expect(preview?.rows.map((row) => [row.hoja, row.data.identificador])).toEqual([
+      ["ATM RTC ADQ", "CP-ATM-RTC-001"],
+      ["ATM RTC AUTH", "CP-ATM-RTC-001"],
+    ]);
+  });
+
+  it("blocks a repeated identifier inside the same sheet", () => {
+    const sheet = parseWorksheetData("ATM RTC ADQ", [
+      headers,
+      ["CP-ATM-RTC-001", "Consulta original", "Desc", "Ok", "Funcional", "Nuevo"],
+      ["CP-ATM-RTC-001", "Consulta repetida", "Desc", "Ok", "Funcional", "Nuevo"],
+    ]);
+
+    const { preview } = buildInitialPreview([sheet!], []);
+
+    expect(preview?.stats).toMatchObject({ valid: 1, errors: 1, duplicates: 1 });
+    expect(preview?.rows[1].errors).toContain(
+      "Identificador duplicado en la hoja ATM RTC ADQ: CP-ATM-RTC-001"
+    );
+  });
+
+  it("only blocks an existing identifier when it belongs to the same sheet", () => {
+    const acquiringSheet = parseWorksheetData("ATM RTC ADQ", [
+      headers,
+      ["CP-ATM-RTC-001", "Consulta adquirente", "Desc", "Ok", "Funcional", "Nuevo"],
+    ]);
+    const authorizerSheet = parseWorksheetData("ATM RTC AUTH", [
+      headers,
+      ["CP-ATM-RTC-002", "Consulta autorizador", "Desc", "Ok", "Funcional", "Nuevo"],
+    ]);
+
+    const { preview } = buildInitialPreview(
+      [acquiringSheet!, authorizerSheet!],
+      [
+        { identificador: "CP-ATM-RTC-001", hoja: "ATM RTC AUTH" },
+        { identificador: "CP-ATM-RTC-002", hoja: "ATM RTC AUTH" },
+      ]
+    );
+
+    expect(preview?.stats).toMatchObject({ valid: 1, errors: 1, duplicates: 1 });
+    expect(preview?.rows[0].valid).toBe(true);
+    expect(preview?.rows[1].errors).toContain(
+      "Identificador duplicado: CP-ATM-RTC-002 (ya existe en la hoja ATM RTC AUTH)"
+    );
+  });
+
+  it("accepts the 92-case ADQ/AUTH pattern used by the Chimborazo workbook", () => {
+    const buildRows = (prefix: string, count: number, flow: string) => [
+      headers,
+      ...Array.from({ length: count }, (_, index) => {
+        const sequence = String(index + 1).padStart(3, "0");
+        return [
+          `${prefix}-${sequence}`,
+          `${flow} caso ${sequence}`,
+          "Descripción",
+          "Resultado esperado",
+          "Funcional",
+          "Nuevo",
+        ];
+      }),
+    ];
+
+    const sheets = [
+      parseWorksheetData("COMUNICACIONES", buildRows("CP-RIOBAMBA-COMUN", 5, "COM")),
+      parseWorksheetData("ATM RTC ADQ", buildRows("CP-ATM-RTC", 20, "ADQ")),
+      parseWorksheetData("ATM RTC AUTH", buildRows("CP-ATM-RTC", 22, "AUTH")),
+      parseWorksheetData("ATM BANRED ADQ", buildRows("CP-ATM-BANRED", 21, "ADQ")),
+      parseWorksheetData("ATM BANRED AUTH", buildRows("CP-ATM-BANRED", 21, "AUTH")),
+      parseWorksheetData("MALLAS", buildRows("CP-MALLAS", 3, "MALLAS")),
+    ];
+
+    const { preview } = buildInitialPreview(sheets.filter(Boolean) as NonNullable<(typeof sheets)[number]>[], []);
+
+    expect(preview?.stats).toMatchObject({
+      totalRows: 92,
+      detected: 92,
+      valid: 92,
+      errors: 0,
+      duplicates: 0,
+      sharedIdentifiers: 41,
+    });
+  });
 });

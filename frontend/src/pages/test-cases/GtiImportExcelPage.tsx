@@ -27,8 +27,10 @@ export function GtiImportExcelPage() {
 
   const importTestCases = useGtiStore((s) => s.importTestCases);
   const existingCases = useGtiStore((s) => s.testCases.filter((tc) => tc.certificationId === id));
-  const existingIdentificadores = useMemo(
-    () => existingCases.map((tc) => tc.identificador).filter(Boolean),
+  const existingCaseReferences = useMemo(
+    () => existingCases
+      .filter((tc) => Boolean(tc.identificador))
+      .map((tc) => ({ identificador: tc.identificador, hoja: tc.hoja })),
     [existingCases]
   );
 
@@ -69,7 +71,7 @@ export function GtiImportExcelPage() {
       setFileName(file.name);
       setParseResult(result);
 
-      const { mapping: unifiedMapping, preview } = buildInitialPreview(result.sheets, existingIdentificadores);
+      const { mapping: unifiedMapping, preview } = buildInitialPreview(result.sheets, existingCaseReferences);
       setMapping(unifiedMapping);
 
       if (preview) {
@@ -85,15 +87,15 @@ export function GtiImportExcelPage() {
     } finally {
       setLoading(false);
     }
-  }, [existingIdentificadores]);
+  }, [existingCaseReferences]);
 
   const handleRemap = useCallback(() => {
     if (!parseResult) return;
-    const preview = buildValidatedPreview(parseResult.sheets, () => mapping, existingIdentificadores);
+    const preview = buildValidatedPreview(parseResult.sheets, () => mapping, existingCaseReferences);
     setPreviewRows(preview.rows);
     setPreviewStats(preview.stats);
     setStep("preview");
-  }, [parseResult, mapping, existingIdentificadores]);
+  }, [parseResult, mapping, existingCaseReferences]);
 
   const handleImport = useCallback(() => {
     if (isNaN(id) || id <= 0 || !previewRows.length) return;
@@ -112,7 +114,20 @@ export function GtiImportExcelPage() {
     const filtered = previewRows.filter((r) => r.hoja === sheetFilter);
     const v = filtered.filter((r) => r.valid).length;
     const e = filtered.filter((r) => !r.valid).length;
-    return { ...previewStats, totalRows: filtered.length, valid: v, errors: e };
+    const duplicateKeys = new Set(
+      filtered
+        .filter((r) => r.errors.some((error) => error.toLowerCase().includes("duplicado")))
+        .map((r) => `${r.hoja}\u0000${r.data.identificador}`)
+    );
+    return {
+      ...previewStats,
+      totalRows: filtered.length,
+      detected: filtered.length,
+      valid: v,
+      errors: e,
+      duplicates: duplicateKeys.size,
+      sharedIdentifiers: 0,
+    };
   }, [previewRows, previewStats, sheetFilter]);
 
   const sheetNames = useMemo(() => {

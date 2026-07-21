@@ -35,6 +35,7 @@
   GtiDocumentationCertification,
   GtiDocumentationGenerateResponse,
   GtiDocumentationPreview,
+  GtiAssignableTester,
   SpaceMember,
   SpaceActivity,
 } from "@/types";
@@ -114,6 +115,34 @@ async function request<T>(
   }
 
   return response.json();
+}
+
+export interface DownloadedFile {
+  blob: Blob;
+  filename: string;
+}
+
+async function downloadFile(endpoint: string, fallbackFilename: string): Promise<DownloadedFile> {
+  const apiKey = getApiKey();
+  const token = getToken();
+  const headers = new Headers();
+  if (apiKey) headers.set("X-API-Key", apiKey);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  const response = await fetch(`${API_BASE}${endpoint}`, { headers });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.detail || `No se pudo descargar el expediente (HTTP ${response.status}).`);
+  }
+
+  const disposition = response.headers.get("Content-Disposition") || "";
+  const encodedMatch = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  const plainMatch = disposition.match(/filename="?([^";]+)"?/i);
+  const filename = encodedMatch
+    ? decodeURIComponent(encodedMatch[1])
+    : plainMatch?.[1] || fallbackFilename;
+
+  return { blob: await response.blob(), filename };
 }
 
 export interface BatchCreateResponse {
@@ -401,6 +430,8 @@ export const api = {
   // ─── GTI-CPP-PRO ─────────────────────────────────────────────────
 
   gti: {
+    getAssignableTesters: () =>
+      request<GtiAssignableTester[]>("/gti/assignable-testers"),
     getCertifications: (spaceId?: number) => {
       const query = spaceId !== undefined ? `?space_id=${spaceId}` : "";
       return request<GtiCertification[]>(`/gti/certifications${query}`);
@@ -418,8 +449,15 @@ export const api = {
       request<GtiCertification>("/gti/certifications", { method: "POST", body: JSON.stringify(data) }),
     updateCertification: (id: number, data: any) =>
       request<GtiCertification>(`/gti/certifications/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+    assignTester: (id: number, testerUserId: number) =>
+      request<GtiCertification>(`/gti/certifications/${id}/assign-tester`, {
+        method: "POST",
+        body: JSON.stringify({ tester_user_id: testerUserId }),
+      }),
     deleteCertification: (id: number) =>
       request<void>(`/gti/certifications/${id}`, { method: "DELETE" }),
+    exportCertificationPackage: (id: number) =>
+      downloadFile(`/gti/certifications/${id}/export-package`, `EXPEDIENTE_certificacion_${id}.zip`),
 
     getTestCases: (certId?: number) => {
       const query = certId !== undefined ? `?certification_id=${certId}` : "";

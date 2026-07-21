@@ -70,6 +70,12 @@ describe("defect process", () => {
     expect(actions.map((a) => a.targetStatus)).toEqual(["cerrado", "en_revision"]);
   });
 
+  it("allows a pending defect to return to review", () => {
+    const actions = getDefectProcessActions({ ...baseDefect, estado: "pendiente" }, baseCase);
+
+    expect(actions.map((a) => a.targetStatus)).toEqual(["en_revision"]);
+  });
+
   it("does not expose actions for a closed defect", () => {
     expect(getDefectProcessActions({ ...baseDefect, estado: "cerrado" }, baseCase)).toEqual([]);
   });

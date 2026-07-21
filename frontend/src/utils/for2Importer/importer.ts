@@ -1,4 +1,10 @@
-import type { ColumnMapping, ImportableCase, PreviewRow, SheetData } from "./types";
+import type {
+  ColumnMapping,
+  ExistingTestCaseReference,
+  ImportableCase,
+  PreviewRow,
+  SheetData,
+} from "./types";
 import { isNonCaseRow, isRealTestCaseId } from "./caseRules";
 import { buildUnifiedMapping, hasRequiredColumns } from "./mapping";
 import { validateImportRows } from "./validation";
@@ -40,12 +46,12 @@ export function buildPreviewRowsFromSheets(
 export function buildValidatedPreview(
   sheets: SheetData[],
   getMapping: (sheetName: string) => ColumnMapping,
-  existingIdentificadores: string[]
+  existingCases: ExistingTestCaseReference[]
 ) {
-  return validateImportRows(buildPreviewRowsFromSheets(sheets, getMapping), existingIdentificadores);
+  return validateImportRows(buildPreviewRowsFromSheets(sheets, getMapping), existingCases);
 }
 
-export function buildInitialPreview(sheets: SheetData[], existingIdentificadores: string[]) {
+export function buildInitialPreview(sheets: SheetData[], existingCases: ExistingTestCaseReference[]) {
   const mapping = buildUnifiedMapping(sheets);
   if (!hasRequiredColumns(mapping)) {
     return { mapping, preview: null };
@@ -53,7 +59,7 @@ export function buildInitialPreview(sheets: SheetData[], existingIdentificadores
 
   return {
     mapping,
-    preview: buildValidatedPreview(sheets, () => mapping, existingIdentificadores),
+    preview: buildValidatedPreview(sheets, () => mapping, existingCases),
   };
 }
 

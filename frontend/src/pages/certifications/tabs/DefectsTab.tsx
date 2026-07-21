@@ -1,9 +1,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Bug } from "lucide-react";
+import { Bug } from "lucide-react";
 import { useGtiStore } from "@/store/gtiStore";
-import type { GtiDefect } from "@/types";
-import { DEFECT_STATUS_LABELS } from "@/utils/defectProcess";
+import type { GtiDefect, GtiDefectStatus } from "@/types";
+import {
+  DEFECT_STATUS_COLORS,
+  DEFECT_STATUS_LABELS,
+  getDefectProcessActions,
+} from "@/utils/defectProcess";
 
 interface DefectsTabProps {
   defects: GtiDefect[];
@@ -16,6 +20,8 @@ export function DefectsTab({ defects, certId }: DefectsTabProps) {
   const updateDefect = useGtiStore((s) => s.updateDefect);
   const reviewDefects = defects.filter((d) => d.estado === "en_revision");
   const [showResponseModal, setShowResponseModal] = useState(false);
+  const [updatingDefectId, setUpdatingDefectId] = useState<number | null>(null);
+  const [isSavingResponse, setIsSavingResponse] = useState(false);
   const [resolution, setResolution] = useState<Record<number, "resuelto" | "pendiente" | "sin_cambio">>({});
   const [solutionDate, setSolutionDate] = useState(new Date().toISOString().split("T")[0]);
   const [solutionDetail, setSolutionDetail] = useState("");
@@ -38,13 +44,33 @@ export function DefectsTab({ defects, certId }: DefectsTabProps) {
   const getCase = (defect: GtiDefect) => testCases.find((tc) => tc.id === defect.testCaseId);
   const canSetPending = (defect: GtiDefect) => getCase(defect)?.clasificacion === "deseable";
 
-  const openResponseModal = () => {
-    setResolution(Object.fromEntries(reviewDefects.map((d) => [d.id, "sin_cambio"])));
+  const openResponseModal = (selectedDefectId?: number) => {
+    setResolution(Object.fromEntries(reviewDefects.map((d) => [
+      d.id,
+      d.id === selectedDefectId ? "resuelto" : "sin_cambio",
+    ])));
     setSolutionDate(new Date().toISOString().split("T")[0]);
     setSolutionDetail("");
     setDocs({ archivos: false, manuales: false, rollback: false, informeTest: false });
     setError("");
     setShowResponseModal(true);
+  };
+
+  const runDefectAction = async (defect: GtiDefect, status: GtiDefectStatus) => {
+    if (status === "resuelto") {
+      openResponseModal(defect.id);
+      return;
+    }
+
+    setError("");
+    setUpdatingDefectId(defect.id);
+    try {
+      await updateDefect(defect.id, { estado: status });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo actualizar el estado del defecto.");
+    } finally {
+      setUpdatingDefectId(null);
+    }
   };
 
   const saveSolicitantResponse = async () => {
@@ -62,21 +88,28 @@ export function DefectsTab({ defects, certId }: DefectsTabProps) {
       return;
     }
 
-    for (const defect of selected) {
-      const nextStatus = resolution[defect.id];
-      if (nextStatus === "pendiente") {
-        await updateDefect(defect.id, { estado: "pendiente" });
+    setIsSavingResponse(true);
+    setError("");
+    try {
+      for (const defect of selected) {
+        const nextStatus = resolution[defect.id];
+        if (nextStatus === "pendiente") {
+          await updateDefect(defect.id, { estado: "pendiente" });
+        }
+        if (nextStatus === "resuelto") {
+          await updateDefect(defect.id, {
+            estado: "resuelto",
+            fechaSolucion: solutionDate,
+            detalleSolucion: solutionDetail.trim(),
+          });
+        }
       }
-      if (nextStatus === "resuelto") {
-        await updateDefect(defect.id, {
-          estado: "resuelto",
-          fechaSolucion: solutionDate,
-          detalleSolucion: solutionDetail.trim(),
-        });
-      }
+      setShowResponseModal(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo guardar la respuesta del solicitante.");
+    } finally {
+      setIsSavingResponse(false);
     }
-
-    setShowResponseModal(false);
   };
 
   return (
@@ -85,7 +118,7 @@ export function DefectsTab({ defects, certId }: DefectsTabProps) {
         <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Defectos ({defects.length})</h3>
         <div className="flex items-center gap-2">
           {reviewDefects.length > 0 && (
-            <button onClick={openResponseModal}
+            <button onClick={() => openResponseModal()}
               className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-blue-600 bg-blue-50 dark:bg-blue-900/20 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-colors">
               Registrar respuesta
             </button>
@@ -104,13 +137,44 @@ export function DefectsTab({ defects, certId }: DefectsTabProps) {
       ) : (
         <div className="space-y-2">
           {defects.map((d) => (
-            <div key={d.id} className="flex items-center gap-4 p-3 rounded-lg border border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50">
+            <div
+              key={d.id}
+              data-testid={`defect-row-${d.id}`}
+              className="flex flex-col items-start gap-3 p-3 rounded-lg border border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50 sm:flex-row sm:items-center sm:gap-4"
+            >
               <span className="font-mono text-xs text-orange-600 bg-orange-50 dark:bg-orange-900/20 px-2 py-0.5 rounded">{d.identificador}</span>
-              <p className="flex-1 text-sm text-gray-900 dark:text-white truncate">{d.descripcion}</p>
+              <p className="w-full min-w-0 flex-1 text-sm text-gray-900 dark:text-white sm:truncate">{d.descripcion}</p>
               <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${getClasificacionColor(d.clasificacion)}`}>{d.clasificacion}</span>
-              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300">{DEFECT_STATUS_LABELS[d.estado]}</span>
+              <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${DEFECT_STATUS_COLORS[d.estado]}`}>{DEFECT_STATUS_LABELS[d.estado]}</span>
+              <div className="flex flex-wrap gap-1.5 sm:justify-end">
+                {getDefectProcessActions(d, getCase(d)).map((action) => (
+                  <button
+                    key={`${d.id}-${action.targetStatus}`}
+                    type="button"
+                    title={action.description}
+                    disabled={updatingDefectId === d.id}
+                    onClick={() => runDefectAction(d, action.targetStatus)}
+                    className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-wait disabled:opacity-60 ${
+                      action.tone === "success" ? "bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-900/20 dark:text-green-300" :
+                      action.tone === "warning" ? "bg-yellow-50 text-yellow-700 hover:bg-yellow-100 dark:bg-yellow-900/20 dark:text-yellow-300" :
+                      action.tone === "muted" ? "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300" :
+                      "bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-900/20 dark:text-blue-300"
+                    }`}
+                  >
+                    {updatingDefectId === d.id ? "Actualizando…" : action.label}
+                  </button>
+                ))}
+                {getDefectProcessActions(d, getCase(d)).length === 0 && (
+                  <span className="text-xs text-gray-400">Sin acciones pendientes</span>
+                )}
+              </div>
             </div>
           ))}
+        </div>
+      )}
+      {error && !showResponseModal && (
+        <div role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/10 dark:text-red-300">
+          {error}
         </div>
       )}
       {showResponseModal && (
@@ -171,8 +235,10 @@ export function DefectsTab({ defects, certId }: DefectsTabProps) {
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" onClick={() => setShowResponseModal(false)}
                 className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800">Cancelar</button>
-              <button type="button" onClick={saveSolicitantResponse}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">Guardar respuesta</button>
+              <button type="button" onClick={saveSolicitantResponse} disabled={isSavingResponse}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60">
+                {isSavingResponse ? "Guardando…" : "Guardar respuesta"}
+              </button>
             </div>
           </div>
         </div>

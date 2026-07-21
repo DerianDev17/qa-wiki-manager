@@ -19,6 +19,7 @@ from app.services.gti_documentation import (
     generate_documentation_package,
     is_download_path_allowed,
 )
+from app.services.gti_export_package import generate_certification_export_package
 from app.schemas.gti import (
     GtiCertification as GtiCertSchema,
     GtiCertificationCreate,
@@ -79,6 +80,19 @@ class GtiDocumentationRequest(BaseModel):
     include_cases_without_evidence: bool = True
 
 
+class GtiAssignTesterRequest(BaseModel):
+    tester_user_id: int
+
+
+class GtiAssignableTesterResponse(BaseModel):
+    id: int
+    username: str
+    nombre: str
+    email: str
+    rol: str
+    isSelf: bool = False
+
+
 # ─── Helpers ─────────────────────────────────────────────────────────
 
 def _field(item: Any, name: str, default: Any = None) -> Any:
@@ -103,6 +117,48 @@ def _require_certification_closure_manager(user: User) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Solo Admin QA o Super Admin puede cerrar o reabrir la certificacion.",
         )
+
+
+def _require_certification_assignment_manager(user: User) -> None:
+    if not _can_manage_certification_closure(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo Super Admin o Admin QA puede asignar certificaciones.",
+        )
+
+
+def _validate_assignable_tester(tester: User, current_user: User) -> None:
+    if not tester.activo:
+        raise HTTPException(
+            status_code=400,
+            detail="El Tester QA seleccionado esta inactivo.",
+        )
+    is_manager_assigning_self = (
+        tester.id == current_user.id
+        and _can_manage_certification_closure(current_user)
+    )
+    if tester.rol != "tester_qa" and not is_manager_assigning_self:
+        raise HTTPException(
+            status_code=400,
+            detail="El usuario seleccionado no tiene el rol Tester QA.",
+        )
+
+
+def _assignment_history_entry(
+    cert_status: str,
+    next_status: str,
+    tester: User,
+    current_user: User,
+) -> dict:
+    now = datetime.now(timezone.utc)
+    return {
+        "id": int(now.timestamp() * 1000),
+        "fromStatus": cert_status,
+        "toStatus": next_status,
+        "changedAt": now.isoformat(),
+        "changedBy": current_user.nombre or current_user.username,
+        "reason": f"Tester QA asignado: {tester.nombre} (@{tester.username})",
+    }
 
 
 def _evaluate_closure_readiness(
@@ -194,6 +250,7 @@ def _cert_to_response(db_cert: GtiCertification) -> dict:
         "responsableFuncional": db_cert.responsable_funcional,
         "administradorQA": db_cert.administrador_qa,
         "testerQA": db_cert.tester_qa,
+        "testerQaId": db_cert.tester_qa_id,
         "estado": db_cert.estado,
         "prioridad": db_cert.prioridad,
         "fechaSolicitud": db_cert.fecha_solicitud,
@@ -273,11 +330,6 @@ def _get_defect_case(db: Session, defect: GtiDefect, payload: dict) -> Optional[
 
 
 def _validate_defect_create(cert: GtiCertification, data: GtiDefectCreate, db: Session) -> None:
-    if cert.tipo == "solicitud_entidad":
-        raise HTTPException(
-            status_code=400,
-            detail="No se gestionan defectos para certificaciones solicitadas por Entidades Participantes.",
-        )
     if data.estado != "nuevo":
         raise HTTPException(status_code=400, detail="Todo defecto debe registrarse inicialmente en estado Nuevo.")
     if data.test_case_id is not None:
@@ -409,6 +461,31 @@ def get_certification(cert_id: int, db: Session = Depends(get_db)):
     return _cert_to_response(cert)
 
 
+@router.get("/certifications/{cert_id}/export-package")
+def export_certification_package(cert_id: int, db: Session = Depends(get_db)):
+    cert = db.query(GtiCertification).filter(GtiCertification.id == cert_id).first()
+    if not cert:
+        raise HTTPException(status_code=404, detail="GTI Certification not found")
+    test_cases = (
+        db.query(GtiTestCase)
+        .filter(GtiTestCase.certification_id == cert_id)
+        .order_by(GtiTestCase.id)
+        .all()
+    )
+    defects = (
+        db.query(GtiDefect)
+        .filter(GtiDefect.certification_id == cert_id)
+        .order_by(GtiDefect.id)
+        .all()
+    )
+    package_path = generate_certification_export_package(cert, test_cases, defects)
+    return FileResponse(
+        path=str(package_path),
+        filename=package_path.name,
+        media_type="application/zip",
+    )
+
+
 @router.get("/certifications/{cert_id}/closure-readiness")
 def get_certification_closure_readiness(cert_id: int, db: Session = Depends(get_db)):
     cert = db.query(GtiCertification).filter(GtiCertification.id == cert_id).first()
@@ -479,14 +556,110 @@ def close_certification(
     return _cert_to_response(cert)
 
 
+@router.get("/assignable-testers", response_model=List[GtiAssignableTesterResponse])
+def list_assignable_testers(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_certification_assignment_manager(current_user)
+    testers = (
+        db.query(User)
+        .filter(User.rol == "tester_qa", User.activo.is_(True))
+        .order_by(User.nombre.asc(), User.username.asc())
+        .all()
+    )
+    if current_user.id not in {tester.id for tester in testers}:
+        testers.insert(0, current_user)
+    return [
+        GtiAssignableTesterResponse(
+            id=tester.id,
+            username=tester.username,
+            nombre=tester.nombre,
+            email=tester.email,
+            rol=tester.rol,
+            isSelf=tester.id == current_user.id,
+        )
+        for tester in testers
+    ]
+
+
+@router.post("/certifications/{cert_id}/assign-tester")
+def assign_tester_to_certification(
+    cert_id: int,
+    data: GtiAssignTesterRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_certification_assignment_manager(current_user)
+
+    cert = db.query(GtiCertification).filter(GtiCertification.id == cert_id).first()
+    if not cert:
+        raise HTTPException(status_code=404, detail="GTI Certification not found")
+    if cert.estado in FINAL_CERT_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail="No se puede reasignar una certificacion cerrada.",
+        )
+
+    tester = db.query(User).filter(User.id == data.tester_user_id).first()
+    if not tester:
+        raise HTTPException(status_code=404, detail="El Tester QA seleccionado no existe.")
+    _validate_assignable_tester(tester, current_user)
+
+    previous_status = cert.estado
+    next_status = (
+        "tester_qa_asignado"
+        if previous_status == "pendiente_asignacion_qa"
+        else previous_status
+    )
+    history = list(cert.historial_estado or [])
+    history.append(_assignment_history_entry(previous_status, next_status, tester, current_user))
+
+    cert.tester_qa_id = tester.id
+    cert.tester_qa = tester.nombre
+    cert.tester_qa_list = [tester.nombre]
+    cert.estado = next_status
+    cert.historial_estado = history
+    db.commit()
+    db.refresh(cert)
+    return _cert_to_response(cert)
+
+
 @router.post("/certifications", status_code=status.HTTP_201_CREATED)
-def create_certification(data: GtiCertificationCreate, db: Session = Depends(get_db)):
+def create_certification(
+    data: GtiCertificationCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
     payload = data.model_dump()
+    tester_user_id = payload.pop("tester_qa_id", None)
     payload["documentacion"] = payload.get("documentacion") or []
     payload["suspensiones"] = payload.get("suspensiones") or []
     payload["lecciones_aprendidas"] = payload.get("lecciones_aprendidas") or []
     payload["historial_estado"] = payload.get("historial_estado") or []
     payload["etiquetas"] = payload.get("etiquetas") or []
+
+    if tester_user_id is not None:
+        _require_certification_assignment_manager(current_user)
+        tester = db.query(User).filter(User.id == tester_user_id).first()
+        if not tester:
+            raise HTTPException(status_code=404, detail="El Tester QA seleccionado no existe.")
+        _validate_assignable_tester(tester, current_user)
+        previous_status = payload.get("estado") or "nueva_solicitud"
+        payload["tester_qa_id"] = tester.id
+        payload["tester_qa"] = tester.nombre
+        payload["tester_qa_list"] = [tester.nombre]
+        payload["estado"] = "tester_qa_asignado"
+        payload["historial_estado"] = [
+            *payload["historial_estado"],
+            _assignment_history_entry(
+                previous_status,
+                "tester_qa_asignado",
+                tester,
+                current_user,
+            ),
+        ]
+
     cert = GtiCertification(**payload)
     db.add(cert)
     db.commit()

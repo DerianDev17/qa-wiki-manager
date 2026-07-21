@@ -57,7 +57,6 @@ const PERMISSIONS: Record<GtiRole, string[]> = {
     "case:create", "case:edit", "case:import-excel",
     "defect:create", "defect:edit",
     "report:generate", "dashboard:view", "lesson:create",
-    "cert:assign-tester",
   ],
   responsable_funcional: [
     "cert:view", "cert:change-status",

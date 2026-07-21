@@ -251,7 +251,6 @@ export function GtiCreateDefectPage() {
   }
 
   const createDefect = useGtiStore((s) => s.createDefect);
-  const cert = useGtiStore((s) => s.certifications.find((c) => c.id === id));
   const defects = useGtiStore((s) => s.defects.filter((d) => d.certificationId === id));
 
   const [form, setForm] = useState({
@@ -288,19 +287,6 @@ export function GtiCreateDefectPage() {
       setError(err instanceof Error ? err.message : "No se pudo reportar el defecto");
     }
   };
-
-  if (cert?.tipo === "solicitud_entidad") {
-    return (
-      <div className="max-w-2xl mx-auto py-8 px-4">
-        <button onClick={() => navigate(`/certifications/${id}`)} className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-4">
-          <ArrowLeft className="w-4 h-4" /> Volver a certificaciÃ³n
-        </button>
-        <div className="rounded-xl border border-orange-200 bg-orange-50 p-5 text-sm text-orange-800 dark:border-orange-800 dark:bg-orange-900/10 dark:text-orange-200">
-          En certificaciones solicitadas por Entidades Participantes no se gestiona matriz de defectos. Registra el resultado en el guion de pruebas y comunicalo como respuesta al requerimiento.
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="max-w-2xl mx-auto py-8 px-4">

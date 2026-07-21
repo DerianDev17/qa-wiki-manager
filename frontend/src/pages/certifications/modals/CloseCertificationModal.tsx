@@ -1,12 +1,18 @@
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, Lock, XCircle } from "lucide-react";
+import { AlertTriangle, Archive, CheckCircle2, Lock, XCircle } from "lucide-react";
 import type { GtiClosureOutcome, GtiClosureReadiness } from "@/utils/certificationClosure";
 
 interface CloseCertificationModalProps {
   readiness: GtiClosureReadiness;
   currentUserName: string;
   error?: string;
-  onConfirm: (data: { outcome: GtiClosureOutcome; observation: string; closedBy: string }) => Promise<void>;
+  onConfirm: (data: {
+    outcome: GtiClosureOutcome;
+    observation: string;
+    closedBy: string;
+    exportPackage: boolean;
+  }) => Promise<void>;
+  onExport: () => Promise<void>;
   onClose: () => void;
 }
 
@@ -37,11 +43,16 @@ export function CloseCertificationModal({
   currentUserName,
   error,
   onConfirm,
+  onExport,
   onClose,
 }: CloseCertificationModalProps) {
   const [outcome, setOutcome] = useState<GtiClosureOutcome>(readiness.ready ? "certificada" : "no_certificada");
   const [observation, setObservation] = useState("");
   const [acceptedWarnings, setAcceptedWarnings] = useState(readiness.warnings.length === 0);
+  const [exportPackage, setExportPackage] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const [exported, setExported] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const requiresObservation = outcome === "no_certificada";
@@ -55,15 +66,29 @@ export function CloseCertificationModal({
     if (!canSubmit) return;
     setSubmitting(true);
     try {
-      await onConfirm({ outcome, observation, closedBy: currentUserName });
+      await onConfirm({ outcome, observation, closedBy: currentUserName, exportPackage });
     } finally {
       setSubmitting(false);
     }
   };
 
+  const handleExportNow = async () => {
+    setExporting(true);
+    setExportError("");
+    setExported(false);
+    try {
+      await onExport();
+      setExported(true);
+    } catch (exportFailure) {
+      setExportError(exportFailure instanceof Error ? exportFailure.message : "No se pudo exportar el expediente.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-xl rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
+      <div className="flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
         <div className="border-b border-gray-200 p-4 dark:border-gray-800">
           <h3 className="font-semibold text-gray-900 dark:text-white">Cerrar certificacion</h3>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -71,7 +96,7 @@ export function CloseCertificationModal({
           </p>
         </div>
 
-        <div className="space-y-4 p-4">
+        <div className="space-y-4 overflow-y-auto p-4">
           <div className="grid gap-2">
             {outcomes.map((item) => {
               const disabled = item.value !== "no_certificada" && !readiness.ready;
@@ -118,6 +143,43 @@ export function CloseCertificationModal({
               placeholder="Resume la decision final de la administradora QA."
             />
           </label>
+
+          <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 dark:border-sky-900/60 dark:bg-sky-950/25">
+            <label className="group flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={exportPackage}
+                onChange={(event) => setExportPackage(event.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-sky-300 text-sky-600 focus:ring-sky-500"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
+                  <Archive className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                  Exportar expediente completo
+                  <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide text-sky-700 shadow-sm dark:bg-gray-900 dark:text-sky-300">ZIP</span>
+                </span>
+                <span className="mt-1 block text-sm leading-5 text-gray-600 dark:text-gray-300">
+                  Después del cierre se descargará una carpeta con un Word de evidencia por cada caso, además del resumen, defectos y trazabilidad.
+                </span>
+                <span className="mt-1 block text-xs font-medium text-sky-700 dark:text-sky-300">
+                  Es una copia de solo lectura: no modifica ni elimina información.
+                </span>
+              </span>
+            </label>
+            <div className="mt-3 flex flex-col gap-2 border-t border-sky-200 pt-3 dark:border-sky-900/60 sm:flex-row sm:items-center sm:justify-between">
+              <span className={`text-xs ${exportError ? "text-red-600 dark:text-red-300" : exported ? "text-emerald-700 dark:text-emerald-300" : "text-gray-500 dark:text-gray-400"}`}>
+                {exportError || (exported ? "Copia descargada. El estado no cambió." : "También puedes obtener una copia antes de cerrar.")}
+              </span>
+              <button
+                type="button"
+                disabled={exporting || submitting}
+                onClick={handleExportNow}
+                className="shrink-0 rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100 disabled:cursor-wait disabled:opacity-60 dark:border-sky-800 dark:bg-gray-900 dark:text-sky-300 dark:hover:bg-sky-950/60"
+              >
+                {exporting ? "Preparando ZIP…" : "Descargar copia ahora"}
+              </button>
+            </div>
+          </div>
 
           {readiness.warnings.length > 0 && (
             <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">

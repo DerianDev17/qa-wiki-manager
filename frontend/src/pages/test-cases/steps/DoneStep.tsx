@@ -19,7 +19,7 @@ export function DoneStep({ previewStats, parseResult, onNavigate }: DoneStepProp
           <span className="block mt-1">{previewStats.errors} filas con errores fueron omitidas.</span>
         )}
         {previewStats.duplicates > 0 && (
-          <span className="block mt-1">{previewStats.duplicates} casos duplicados no fueron creados.</span>
+          <span className="block mt-1">{previewStats.duplicates} duplicados reales no fueron creados.</span>
         )}
       </p>
       {parseResult && parseResult.sheets.length > 1 && (

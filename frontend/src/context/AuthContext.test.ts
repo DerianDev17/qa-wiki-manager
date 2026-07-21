@@ -17,4 +17,17 @@ describe("userHasPermission", () => {
   it("does not allow testers to close certifications", () => {
     expect(userHasPermission(baseUser, "cert:close")).toBe(false);
   });
+
+  it("does not allow testers to assign certifications", () => {
+    expect(userHasPermission(baseUser, "cert:assign-tester")).toBe(false);
+  });
+
+  it("allows QA administrators to assign certifications", () => {
+    expect(
+      userHasPermission(
+        { ...baseUser, rol: "administrador_qa" },
+        "cert:assign-tester",
+      ),
+    ).toBe(true);
+  });
 });

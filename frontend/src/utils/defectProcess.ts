@@ -9,7 +9,7 @@ export interface DefectProcessAction {
 
 export const DEFECT_STATUS_LABELS: Record<GtiDefectStatus, string> = {
   nuevo: "Nuevo",
-  en_revision: "En revision",
+  en_revision: "En revisión",
   pendiente: "Pendiente",
   resuelto: "Resuelto",
   cerrado: "Cerrado",
@@ -31,8 +31,8 @@ export function getDefectProcessActions(defect: GtiDefect, testCase?: GtiTestCas
   if (defect.estado === "nuevo") {
     return [{
       targetStatus: "en_revision",
-      label: "Enviar a revision",
-      description: "El defecto fue informado al solicitante y queda en revision.",
+      label: "Enviar a revisión",
+      description: "El defecto fue informado al solicitante y queda en revisión.",
       tone: "primary",
     }];
   }
@@ -40,8 +40,8 @@ export function getDefectProcessActions(defect: GtiDefect, testCase?: GtiTestCas
   if (defect.estado === "en_revision") {
     const actions: DefectProcessAction[] = [{
       targetStatus: "resuelto",
-      label: "Registrar solucion",
-      description: "QA recibio la respuesta del solicitante con el detalle de solucion.",
+      label: "Registrar solución",
+      description: "QA recibió la respuesta del solicitante con el detalle de solución.",
       tone: "success",
     }];
 
@@ -49,7 +49,7 @@ export function getDefectProcessActions(defect: GtiDefect, testCase?: GtiTestCas
       actions.push({
         targetStatus: "pendiente",
         label: "Dejar pendiente",
-        description: "Solo para casos deseables que no se atenderan en esta certificacion.",
+        description: "Solo para casos deseables que no se atenderán en esta certificación.",
         tone: "muted",
       });
     }
@@ -61,17 +61,26 @@ export function getDefectProcessActions(defect: GtiDefect, testCase?: GtiTestCas
     return [
       {
         targetStatus: "cerrado",
-        label: "Cerrar por regresion OK",
-        description: "QA valido satisfactoriamente la correccion.",
+        label: "Cerrar por regresión OK",
+        description: "QA validó satisfactoriamente la corrección.",
         tone: "success",
       },
       {
         targetStatus: "en_revision",
-        label: "Devolver a revision",
-        description: "La regresion fallo y requiere nueva solucion.",
+        label: "Devolver a revisión",
+        description: "La regresión falló y requiere una nueva solución.",
         tone: "warning",
       },
     ];
+  }
+
+  if (defect.estado === "pendiente") {
+    return [{
+      targetStatus: "en_revision",
+      label: "Reabrir en revisión",
+      description: "El defecto vuelve al proceso de revisión para continuar su atención.",
+      tone: "primary",
+    }];
   }
 
   return [];
