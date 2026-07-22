@@ -38,7 +38,7 @@ export function TesterSelectionList({
         return (
           <label
             key={tester.id}
-            className={`group flex items-center gap-3 rounded-xl border p-3 transition ${
+            className={`group relative flex items-center gap-3 rounded-xl border p-3 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500 ${
               disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
             } ${
               isSelected
@@ -51,7 +51,7 @@ export function TesterSelectionList({
               checked={isSelected}
               disabled={disabled}
               onChange={() => toggleTester(tester.id)}
-              className="sr-only"
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
             />
             <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
               isSelected

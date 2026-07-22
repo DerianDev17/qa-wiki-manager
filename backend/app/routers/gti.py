@@ -810,6 +810,12 @@ def update_certification(
         raise HTTPException(status_code=404, detail="GTI Certification not found")
     _require_certification_access(cert, current_user)
     payload = data.model_dump(exclude_unset=True)
+    assignment_fields = {"tester_qa", "tester_qa_id", "tester_qa_ids", "tester_qa_list"}
+    if assignment_fields.intersection(payload) and not _can_manage_certification_closure(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo Super Admin o Admin QA puede cambiar el equipo asignado.",
+        )
     next_status = payload.get("estado")
     if next_status in FINAL_CERT_STATUSES and next_status != cert.estado:
         raise HTTPException(

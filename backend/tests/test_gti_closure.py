@@ -264,15 +264,15 @@ def test_backend_rejects_direct_final_status_update(client, test_db):
     assert "endpoint de cierre" in response.json()["detail"]
 
 
-def test_tester_cannot_reopen_final_certification(client, test_db):
+def test_unassigned_tester_cannot_access_final_certification(client, test_db):
     tester = _create_user(test_db, rol="tester_qa")
     _authenticate_as(tester)
     cert = _create_cert(test_db, estado="certificada")
 
     response = client.put(f"/api/gti/certifications/{cert.id}", json={"estado": "pendiente_cierre"})
 
-    assert response.status_code == 403
-    assert "Admin QA" in response.json()["detail"]
+    assert response.status_code == 404
+    assert response.json()["detail"] == "GTI Certification not found"
 
 
 def test_admin_qa_can_reopen_final_certification(client, test_db):

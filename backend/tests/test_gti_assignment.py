@@ -293,3 +293,29 @@ def test_tester_cannot_assign_certifications(client, test_db):
 
     assert response.status_code == 403
     assert "Super Admin" in response.json()["detail"]
+
+
+def test_tester_cannot_change_assignment_through_generic_update(client, test_db):
+    current_tester = _create_user(test_db, nombre="Tester actual")
+    other_tester = _create_user(test_db, nombre="Tester externo")
+    cert = _create_certification(test_db)
+    cert.tester_qa_id = current_tester.id
+    cert.tester_qa_ids = [current_tester.id]
+    cert.tester_qa = current_tester.nombre
+    cert.tester_qa_list = [current_tester.nombre]
+    test_db.commit()
+    _authenticate_as(current_tester)
+
+    response = client.put(
+        f"/api/gti/certifications/{cert.id}",
+        json={
+            "tester_qa_id": other_tester.id,
+            "tester_qa_ids": [other_tester.id],
+            "tester_qa": other_tester.nombre,
+            "tester_qa_list": [other_tester.nombre],
+        },
+    )
+
+    assert response.status_code == 403
+    test_db.refresh(cert)
+    assert cert.tester_qa_ids == [current_tester.id]

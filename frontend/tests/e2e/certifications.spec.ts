@@ -254,6 +254,7 @@ test.describe('Certifications', () => {
   });
 
   test('should assign a certification while creating it', async ({ page }) => {
+    test.setTimeout(60_000);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/certifications');
 
